@@ -112,7 +112,7 @@ preview of what it does).
 | Custom symbol | Right-click → bottom section: **Load symbol SVG...** — the file is parsed at runtime (nanosvg) and drawn as a staggered motif; colour, `Spacing` and `Size` apply; the path is saved in the patch and **Clear symbol** forgets it |
 | Spacing | 16 / 24 / 32 / 48 / 64 / 96 / 128 / 192 / 256 / 384 / 512 px |
 | Pattern size | 1 → 512 px (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512) — dot radius, glyph size, stroke width, or motif width in px, always linear |
-| Mode | **Full bleed** (covers the rails too) / **Interior** — the rails stay: the top 15 px and bottom 15 px of every 3U row are not painted (`Rail.svg` has its metal exactly in the first/last 15 px) |
+| Mode | **Full bleed** (covers the rails too) / **Interior** — the rails stay: the rail is 30 px of metal centred on each 380 px row boundary (15 px above + 15 px below), and those 30 px are not painted |
 | Active | checkbox — turns painting off when the patch holds more than one instance |
 | Controls | **four knobs** stacked: Size, Spacing, BG, FG — each with a CV jack below it |
 | CV | the chosen **input range** sets how many volts equal one full parameter sweep (Size 1–512 px, Spacing 8–512 px, colours 0–47 in palette order). Knob and CV add up; a knob at minimum lets CV drive the whole range |
@@ -289,3 +289,20 @@ The bundled `.ttf` files are unmodified; if you ever modify or subset them, rena
 them — “iA Writer” is a reserved font name.
 
 The plugin source is **MIT** — see `LICENSE.txt`.
+
+### Ovládání na panelu
+
+Čtyři knob + CV jack dvojice (Size, Spacing, BG, FG) a pod nimi kulaté tlačítko
+s LED diodou: dioda svítí barvou Pattern colour, když je Backdrop zapnutý, a
+kliknutí ho vypne/zapne (totéž co `Active` v menu).
+
+### Cache pozadí (experiment)
+
+V menu modulu je položka **Cache background (B+)**. Když je zapnutá, pattern se
+vykreslí jednou do textury a dál se jen blituje. Cache se používá **jen když
+není zapojený žádný CV** (Size, Spacing, BG ani FG) — s modulovaným vstupem se
+kreslí přímo, protože obraz je každý frame jiný a přerenderování by bylo dražší.
+
+Druhý řádek menu ukazuje měření: `Paint 0.18 ms — cached, N rebuilds` / `direct`,
+případně `Cache idle: a CV input is connected`.
+
