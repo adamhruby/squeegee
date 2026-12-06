@@ -23,7 +23,6 @@ Demo patch: `demo/Squeegee_Typo_Demo.vcv` (the layout in the screenshot above).
 | Background | the whole crayon palette, 48 colours in palette order (default **Eggplant**) |
 | Text colour | same palette (default **Strawberry**) |
 | Shipping defaults | **Mega 8 HP, 64 px, Bold**, vertical, baseline on the right, aligned to the bottom, text “Typo” |
-| Typeface | iA Writer Duo S Regular / Bold (SIL OFL 1.1, bundled) |
 | Orientation | Vertical (default, reads bottom to top, aligned to the bottom) / Horizontal top / Horizontal mid / Horizontal bottom |
 | Rotation | **Rotate 180 (vertical)** — baseline on the left instead of the right |
 | Alignment | **Start (default)** / Centre / End — along the reading direction |
@@ -254,7 +253,7 @@ squeegee/
 │   ├── Logo.hpp                # shared logo drawing (nanoVG paths)
 │   ├── Swatches.hpp            # shared crayon palette (48 colours)
 │   └── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
-├── res/fonts/                  # iA Writer Duo S Regular + Bold + OFL licence
+├── res/fonts/                  # bundled typeface, Regular + Bold + OFL licence
 ├── res/logo/                   # squeegee_S-01.svg (logo source)
 ├── res/patterns/               # raster pattern tiles (white on transparent)
 ├── tools/svg2nvg.py            # SVG → nanoVG path converter

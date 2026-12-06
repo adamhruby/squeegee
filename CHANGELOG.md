@@ -16,7 +16,7 @@
 
 **Manifest**
 - Added author email, manual and changelog links; module descriptions say
-  "crayon palette"
+  "crayon palette" and no longer name the typeface
 
 ## 2.1.0 — 2026-12-06
 
@@ -60,6 +60,6 @@ First release: Typo, Blank and Backdrop.
 - CV over size, spacing and both colours, with five input ranges
 
 **Typo / Blank**
-- Typo: rewritable label, iA Writer Duo S, crayon palette, 1–64 HP, vertical or
+- Typo: rewritable label, crayon palette, 1–64 HP, vertical or
   horizontal
 - Blank: blank panel in any crayon colour, 1–100 HP
