@@ -171,20 +171,85 @@ static NVGcolor contrastColour(NVGcolor c) {
 
 /* ----------------------------------------------------------------- module */
 
+enum ParamId {
+	SIZE_PARAM,
+	SPACING_PARAM,
+	BG_PARAM,
+	FG_PARAM,
+	NUM_PARAMS
+};
+
+enum InputId {
+	SIZE_INPUT,
+	SPACING_INPUT,
+	BG_INPUT,
+	FG_INPUT,
+	NUM_INPUTS
+};
+
+/** Colour knobs report the swatch name instead of a number. */
+struct SwatchQuantity : ParamQuantity {
+	std::string getDisplayValueString() override {
+		return swatchName(clampInt((int) std::lround(getValue()), 0, NUM_SWATCHES - 1));
+	}
+};
+
 struct SqueegeeBackground : Module {
+	static const int SIZE_LO = 1;
+	static const int SIZE_HI = 512;
+	static const int SPACING_LO = 8;
+	static const int SPACING_HI = 512;
+
 	int bgId = SWATCH_BLACK;
 	int fgId = SWATCH_WHITE;
 	int patternId = PATTERN_SOLID;
-	int spacing = 24;
+	int spacing = 48;
 	/** Pattern size in px: dot radius scale, glyph size, line width… */
-	int size = 2;
+	int size = 24;
 	int modeId = MODE_FULL_BLEED;
 	bool active = true;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
 	SqueegeeBackground() {
-		config(0, 0, 0, 0);
+		config(NUM_PARAMS, NUM_INPUTS, 0, 0);
+
+		configParam(SIZE_PARAM, SIZE_LO, SIZE_HI, size, "Pattern size", " px");
+		configParam(SPACING_PARAM, SPACING_LO, SPACING_HI, spacing, "Pattern spacing", " px");
+		configParam<SwatchQuantity>(BG_PARAM, 0, NUM_SWATCHES - 1, bgId, "Background colour");
+		configParam<SwatchQuantity>(FG_PARAM, 0, NUM_SWATCHES - 1, fgId, "Pattern colour");
+
+		configInput(SIZE_INPUT, "Size CV");
+		configInput(SPACING_INPUT, "Pattern spacing CV");
+		configInput(BG_INPUT, "Background colour CV");
+		configInput(FG_INPUT, "Pattern colour CV");
+	}
+
+	/**
+	 * Effective values = knob + CV. Each input takes 0-10 V, which sweeps the
+	 * parameter across its whole range, so a knob at 0 turns the input into a
+	 * full-range controller and a knob mid-way adds an offset.
+	 */
+	void sync() {
+		int baseSize = clampInt((int) std::lround(params[SIZE_PARAM].getValue()), SIZE_LO, SIZE_HI);
+		int baseSpacing = clampInt((int) std::lround(params[SPACING_PARAM].getValue()), SPACING_LO, SPACING_HI);
+		int baseBg = clampInt((int) std::lround(params[BG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
+		int baseFg = clampInt((int) std::lround(params[FG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
+
+		float cvSize = clamp(inputs[SIZE_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		float cvSpacing = clamp(inputs[SPACING_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		float cvBg = clamp(inputs[BG_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		float cvFg = clamp(inputs[FG_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+
+		size = clampInt(baseSize + (int) std::lround(cvSize * (float) (SIZE_HI - SIZE_LO)), SIZE_LO, SIZE_HI);
+		spacing = clampInt(baseSpacing + (int) std::lround(cvSpacing * (float) (SPACING_HI - SPACING_LO)),
+			SPACING_LO, SPACING_HI);
+		bgId = clampInt(baseBg + (int) std::lround(cvBg * (float) (NUM_SWATCHES - 1)), 0, NUM_SWATCHES - 1);
+		fgId = clampInt(baseFg + (int) std::lround(cvFg * (float) (NUM_SWATCHES - 1)), 0, NUM_SWATCHES - 1);
+	}
+
+	void process(const ProcessArgs& args) override {
+		sync();
 	}
 
 	NVGcolor bgColor() const {
@@ -215,6 +280,12 @@ struct SqueegeeBackground : Module {
 
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
+		// Knob positions, not the CV-modulated result, so a connected CV is not baked in.
+		json_object_set_new(rootJ, "knobBg", json_integer((int) std::lround(params[BG_PARAM].getValue())));
+		json_object_set_new(rootJ, "knobFg", json_integer((int) std::lround(params[FG_PARAM].getValue())));
+		json_object_set_new(rootJ, "knobSize", json_integer((int) std::lround(params[SIZE_PARAM].getValue())));
+		json_object_set_new(rootJ, "knobSpacing",
+			json_integer((int) std::lround(params[SPACING_PARAM].getValue())));
 		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
 		json_object_set_new(rootJ, "patternHex", json_string(hexString(fgId).c_str()));
 		json_object_set_new(rootJ, "pattern", json_integer(patternId));
@@ -259,6 +330,26 @@ struct SqueegeeBackground : Module {
 		json_t* svgPathJ = json_object_get(rootJ, "svgPath");
 		if (svgPathJ && json_is_string(svgPathJ))
 			svgPath = json_string_value(svgPathJ);
+
+		// The knobs must show what was loaded; sync() then folds in the CV.
+		params[SIZE_PARAM].setValue((float) size);
+		params[SPACING_PARAM].setValue((float) spacing);
+		params[BG_PARAM].setValue((float) bgId);
+		params[FG_PARAM].setValue((float) fgId);
+		// v2 knobs win over the legacy effective-value keys.
+		json_t* kBg = json_object_get(rootJ, "knobBg");
+		if (kBg)
+			params[BG_PARAM].setValue((float) json_integer_value(kBg));
+		json_t* kFg = json_object_get(rootJ, "knobFg");
+		if (kFg)
+			params[FG_PARAM].setValue((float) json_integer_value(kFg));
+		json_t* kSize = json_object_get(rootJ, "knobSize");
+		if (kSize)
+			params[SIZE_PARAM].setValue((float) json_integer_value(kSize));
+		json_t* kSpacing = json_object_get(rootJ, "knobSpacing");
+		if (kSpacing)
+			params[SPACING_PARAM].setValue((float) json_integer_value(kSpacing));
+		sync();
 	}
 };
 
@@ -618,6 +709,22 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 	SqueegeeBackgroundWidget(SqueegeeBackground* module) {
 		setModule(module);
 		box.size = Vec(BG_DEFAULT_HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+
+		float cx = box.size.x * 0.5f;
+		const float knobY = 46.f;
+		const float stepY = 82.f;
+
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 0.f), module, SIZE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 0.f + 34.f), module, SIZE_INPUT));
+
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 1.f), module, SPACING_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 1.f + 34.f), module, SPACING_INPUT));
+
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 2.f), module, BG_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 2.f + 34.f), module, BG_INPUT));
+
+		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + 34.f), module, FG_INPUT));
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -684,6 +791,45 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			NVGcolor logo = contrastColour(m->bgColor());
 			logo.a = 0.35f;
 			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 8.f, 16.f, logo);
+
+			// Controls sit on the background colour itself, so give them a tinted bed
+			// (a black knob on a black background would be invisible otherwise).
+			NVGcolor bed = contrastColour(m->bgColor());
+			bed.a = 0.10f;
+			nvgBeginPath(args.vg);
+			nvgRect(args.vg, 2.f, 30.f, box.size.x - 4.f, box.size.y - 34.f);
+			nvgFillColor(args.vg, bed);
+			nvgFill(args.vg);
+
+			// Tiny section labels, so four identical knobs are not a guessing game.
+			{
+				static const char* LABELS[4] = {"SIZE", "SPACING", "BG", "FG"};
+				std::shared_ptr<Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+				if (font) {
+					NVGcolor txt = contrastColour(m->bgColor());
+					txt.a = 0.45f;
+					nvgFontFaceId(args.vg, font->handle);
+					nvgFontSize(args.vg, 7.f);
+					nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+					nvgFillColor(args.vg, txt);
+					for (int i = 0; i < 4; i++) {
+						float ly = 46.f + 82.f * (float) i - 13.f;
+						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
+					}
+				}
+			}
+
+			NVGcolor sep = contrastColour(m->bgColor());
+			sep.a = 0.08f;
+			nvgBeginPath(args.vg);
+			for (int i = 1; i < 4; i++) {
+				float y = 46.f + 82.f * (float) i - 21.f;
+				nvgMoveTo(args.vg, 4.f, y);
+				nvgLineTo(args.vg, box.size.x - 4.f, y);
+			}
+			nvgStrokeColor(args.vg, sep);
+			nvgStrokeWidth(args.vg, 1.f);
+			nvgStroke(args.vg);
 		}
 		else {
 			nvgBeginPath(args.vg);
@@ -707,7 +853,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->bgId == i; },
-					[=]() { m->bgId = i; }
+					[=]() { m->params[BG_PARAM].setValue((float) i); m->sync(); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
@@ -730,7 +876,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->fgId == i; },
-					[=]() { m->fgId = i; }
+					[=]() { m->params[FG_PARAM].setValue((float) i); m->sync(); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
@@ -745,7 +891,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"Spacing",
 			spacingLabels,
 			[=]() { return (size_t) SqueegeeBackground::spacingToIndex(m->spacing); },
-			[=](size_t i) { m->spacing = SPACINGS[i]; }
+			[=](size_t i) { m->params[SPACING_PARAM].setValue((float) SPACINGS[i]); m->sync(); }
 		));
 
 		// Pattern size
@@ -756,7 +902,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"Pattern size",
 			sizeLabels,
 			[=]() { return (size_t) SqueegeeBackground::sizeToIndex(m->size); },
-			[=](size_t i) { m->size = SIZES[i]; }
+			[=](size_t i) { m->params[SIZE_PARAM].setValue((float) SIZES[i]); m->sync(); }
 		));
 
 		// Mode
@@ -771,13 +917,14 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Reset to defaults", "black, solid", [=]() {
-			m->bgId = SWATCH_BLACK;
-			m->fgId = SWATCH_WHITE;
 			m->patternId = PATTERN_SOLID;
-			m->spacing = 24;
-			m->size = 2;
 			m->modeId = MODE_FULL_BLEED;
 			m->active = true;
+			m->params[BG_PARAM].setValue((float) SWATCH_BLACK);
+			m->params[FG_PARAM].setValue((float) SWATCH_WHITE);
+			m->params[SIZE_PARAM].setValue(24.f);
+			m->params[SPACING_PARAM].setValue(48.f);
+			m->sync();
 		}));
 
 		// Custom symbol (own section at the bottom)
