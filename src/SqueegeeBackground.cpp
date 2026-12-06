@@ -525,12 +525,15 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 		float rw = maxX - minX;
 		float rh = maxY - minY;
 		float rscale = (float) SYMBOL_TEX_PX / std::max(rw, rh);
-		cs.texW = std::max(1, (int) std::ceil(rw * rscale));
-		cs.texH = std::max(1, (int) std::ceil(rh * rscale));
+		// Square canvas, artwork fitted and centred: the tile is then drawn exactly
+		// like the shipped PNG patterns, one texture repeat per lattice cell.
+		cs.texW = cs.texH = SYMBOL_TEX_PX;
 		cs.texData.assign((size_t) cs.texW * cs.texH * 4, 0);
 		NSVGrasterizer* rast = nsvgCreateRasterizer();
 		if (rast) {
-			nsvgRasterize(rast, cs.image, -minX * rscale, -minY * rscale, rscale,
+			float tx = (SYMBOL_TEX_PX - rw * rscale) * 0.5f - minX * rscale;
+			float ty = (SYMBOL_TEX_PX - rh * rscale) * 0.5f - minY * rscale;
+			nsvgRasterize(rast, cs.image, tx, ty, rscale,
 				cs.texData.data(), cs.texW, cs.texH, cs.texW * 4);
 			nsvgDeleteRasterizer(rast);
 		}
@@ -552,6 +555,11 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 	return &cs;
 }
 
+static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, float h,
+	float cellW, float cellH, bool stagger, NVGcolor col);
+static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
+	float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col);
+
 /** Draws the user's SVG as a staggered lattice of glyphs, `size` px across. */
 static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
@@ -562,32 +570,101 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 	if (cs->texHandle < 0 || cs->texCtx != vg) {
 		if (cs->texHandle >= 0 && cs->texCtx)
 			nvgDeleteImage(cs->texCtx, cs->texHandle);
-		cs->texHandle = nvgCreateImageRGBA(vg, cs->texW, cs->texH, 0, cs->texData.data());
+		cs->texHandle = nvgCreateImageRGBA(vg, cs->texW, cs->texH,
+			NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY, cs->texData.data());
 		cs->texCtx = vg;
 	}
-	if (cs->texHandle < 0)
-		return;
 
-	float bw = cs->bounds[2] - cs->bounds[0];
-	float bh = cs->bounds[3] - cs->bounds[1];
-	float scale = std::max(size, 2.f) / std::max(bw, bh);
-	float dw = bw * scale;
-	float dh = bh * scale;
+	float glyph = std::max(size, 2.f);
+	drawCells(vg, cs->texHandle, x, y, w, h, s, s, glyph, glyph, true, col);
+}
+
+static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, float h,
+		float cellW, float cellH, bool stagger, NVGcolor col) {
+	if (handle <= 0 || cellW <= 0.f || cellH <= 0.f)
+		return;
 
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
 	nvgGlobalTint(vg, col);
-	float y0 = std::floor(y / s) * s;
-	for (float py = y0 - s; py < y + h; py += s) {
-		int row = (int) std::lround(py / s);
-		float shift = (row & 1) ? s * 0.5f : 0.f;
-		float pxStart = std::floor((x - shift) / s) * s + shift - s;
-		for (float px = pxStart; px < x + w; px += s) {
-			float dx = px + (s - dw) * 0.5f;
-			float dy = py + (s - dh) * 0.5f;
+	if (!stagger) {
+		// No staggering: the whole area is one repeating fill.
+		float dx = std::floor(x / cellW) * cellW;
+		float dy = std::floor(y / cellH) * cellH;
+		nvgBeginPath(vg);
+		nvgRect(vg, x, y, w, h);
+		nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, cellW, cellH, 0.f, handle, 1.f));
+		nvgFill(vg);
+		nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
+		nvgRestore(vg);
+		return;
+	}
+
+	float y0 = std::floor(y / cellH) * cellH;
+	for (float py = y0 - cellH; py < y + h; py += cellH) {
+		int row = (int) std::lround(py / cellH);
+		float shift = (row & 1) ? cellW * 0.5f : 0.f;
+		float dx = std::floor((x - shift) / cellW) * cellW + shift;
+		nvgBeginPath(vg);
+		nvgRect(vg, x, py, w, cellH);
+		nvgFillPaint(vg, nvgImagePattern(vg, dx, py, cellW, cellH, 0.f, handle, 1.f));
+		nvgFill(vg);
+	}
+	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
+	nvgRestore(vg);
+}
+
+/** A loaded pattern texture, cached so the draw path does no lookups. */
+struct TileImage {
+	int handle = -1;
+	NVGcontext* ctx = NULL;
+	float aspect = 1.f;
+};
+
+static std::map<std::string, TileImage> tileImages;
+
+static const TileImage* tileImage(NVGcontext* vg, const char* path) {
+	auto it = tileImages.find(path);
+	if (it != tileImages.end() && it->second.ctx == vg && it->second.handle > 0)
+		return &it->second;
+
+	std::shared_ptr<Image> image = APP->window->loadImage(asset::plugin(pluginInstance, path));
+	if (!image || image->handle <= 0)
+		return NULL;
+
+	TileImage& t = tileImages[path];
+	t.handle = image->handle;
+	t.ctx = vg;
+	int iw = 1, ih = 1;
+	nvgImageSize(vg, t.handle, &iw, &ih);
+	t.aspect = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
+	return &t;
+}
+
+/**
+	Per-cell variant, used when the glyph size and the lattice pitch differ. A
+	texture can only repeat at its own size, so a glyph smaller than its cell
+	needs one fill per cell — this is the expensive path, kept for Size control.
+	*/
+static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
+		float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col) {
+	if (handle <= 0 || cellW <= 0.f || cellH <= 0.f)
+		return;
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+	nvgGlobalTint(vg, col);
+	float y0 = std::floor(y / cellH) * cellH;
+	for (float py = y0 - cellH; py < y + h; py += cellH) {
+		int row = (int) std::lround(py / cellH);
+		float shift = (stagger && (row & 1)) ? cellW * 0.5f : 0.f;
+		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
+		for (float px = pxStart; px < x + w; px += cellW) {
+			float dx = px + (cellW - drawW) * 0.5f;
+			float dy = py + (cellH - drawH) * 0.5f;
 			nvgBeginPath(vg);
-			nvgRect(vg, dx, dy, dw, dh);
-			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, dw, dh, 0.f, cs->texHandle, 1.f));
+			nvgRect(vg, dx, dy, drawW, drawH);
+			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, handle, 1.f));
 			nvgFill(vg);
 		}
 	}
@@ -598,58 +675,23 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 /** Draws a shipped PNG (white on transparent), tinted live. */
 static void drawRasterPattern(NVGcontext* vg, const RasterPattern& def,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
-	std::shared_ptr<Image> image = APP->window->loadImage(asset::plugin(pluginInstance, def.path));
-	if (!image)
+	// Rack creates every loaded image with NVG_IMAGE_REPEATX|REPEATY, so a whole
+	// row of cells (or the whole area) is a single fill with a repeating pattern.
+	const TileImage* img = tileImage(vg, def.path);
+	if (!img)
 		return;
+	float ar = img->aspect;
 
-	int iw = 1, ih = 1;
-	nvgImageSize(vg, image->handle, &iw, &ih);
-	float ar = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
-
-	float cellW, cellH, drawW, drawH;
 	if (def.motif) {
-		// A single glyph: `size` is its width in pixels (linear), `spacing` is the pitch.
-		cellW = cellH = s;
-		float box = std::max(size, 2.f);
-		if (ar >= 1.f) {
-			drawH = box;
-			drawW = box / ar;
-		}
-		else {
-			drawW = box;
-			drawH = box * ar;
-		}
-	}
-	else {
-		// Seamless tile: one image per cell, aspect taken from the file itself.
-		cellW = s;
-		cellH = s * ar;
-		drawW = cellW;
-		drawH = cellH;
+		// A single glyph: `size` is its width in px (linear), `spacing` the pitch.
+		float glyph = std::max(size, 2.f);
+		drawCells(vg, img->handle, x, y, w, h, s, s, glyph, glyph, def.stagger, col);
+		return;
 	}
 
-	// Anchor to the rack origin so the pattern does not swim while scrolling.
-	float y0 = std::floor(y / cellH) * cellH;
-
-	nvgSave(vg);
-	nvgScissor(vg, x, y, w, h);
-	nvgGlobalTint(vg, col);
-	for (float py = y0 - cellH; py < y + h; py += cellH) {
-		// Staggered lattice: every other row is offset by half a cell.
-		int row = (int) std::lround(py / cellH);
-		float shift = (def.stagger && (row & 1)) ? cellW * 0.5f : 0.f;
-		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
-		for (float px = pxStart; px < x + w; px += cellW) {
-			float dx = px + (cellW - drawW) * 0.5f;
-			float dy = py + (cellH - drawH) * 0.5f;
-			nvgBeginPath(vg);
-			nvgRect(vg, dx, dy, drawW, drawH);
-			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, image->handle, 1.f));
-			nvgFill(vg);
-		}
-	}
-	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
-	nvgRestore(vg);
+	// Seamless tile: one image per cell, aspect taken from the file itself. No
+	// glyph/pitch split here, so the whole area is a single repeating fill.
+	drawTiled(vg, img->handle, x, y, w, h, s, s * ar, false, col);
 }
 
 /** Fills `rect` with the background colour plus the chosen pattern. */

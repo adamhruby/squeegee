@@ -247,12 +247,22 @@ struct SqueegeeLabelField : ui::TextField {
 		/** Local y of the top of the text block. */
 		float crossStart = 0.f;
 		std::vector<LabelLine> lines;
+		/** Width of each line, measured once per layout instead of per frame. */
+		std::vector<float> widths;
 	};
 
 	/** Cached layout: a full re-layout costs a dozen wrap passes. */
 	mutable Layout cache;
-	mutable std::string cacheKey;
 	mutable bool cacheValid = false;
+	// Key parts kept as members: building a key string every frame allocates.
+	mutable std::string cacheText;
+	mutable int cacheFs = 0;
+	mutable int cacheAlign = 0;
+	mutable int cacheOrient = 0;
+	mutable int cacheFlip = 0;
+	mutable int cacheBold = 0;
+	mutable float cacheW = 0.f;
+	mutable float cacheH = 0.f;
 
 	SqueegeeLabelField() {
 		box.size = Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
@@ -458,6 +468,9 @@ struct SqueegeeLabelField : ui::TextField {
 		Layout L;
 		nvgFontSize(vg, fs);
 		L.lines = buildLines(vg);
+		L.widths.reserve(L.lines.size());
+		for (const LabelLine& ln : L.lines)
+			L.widths.push_back(ln.len > 0 ? measure(text.substr(ln.start, ln.len), vg) : 0.f);
 		L.fs = fs;
 		L.lh = fs * LINE_H;
 		int n = std::max((int) L.lines.size(), 1);
@@ -495,12 +508,17 @@ struct SqueegeeLabelField : ui::TextField {
 		// nanoVG would fall back to whatever face was current (Rack's default).
 		setupFont(vg, font);
 
-		// A full re-layout runs a dozen wrap passes; cache it per state.
-		std::string key = string::f("%s|%d|%.2f|%.2f|%d|%d|%d|%d",
-			text.c_str(), module ? module->fontSize : 32, box.size.x, box.size.y,
-			module ? module->alignId : 0, module ? module->orientationId : 0,
-			(module && module->flip) ? 1 : 0, (module && module->bold) ? 1 : 0);
-		if (cacheValid && key == cacheKey) {
+		// A full re-layout runs a dozen wrap passes, so cache it per state. The key
+		// is compared field by field: formatting a key string here allocated on
+		// every frame of every Typo in the patch.
+		int keyFs = module ? module->fontSize : 32;
+		int keyAlign = module ? module->alignId : 0;
+		int keyOrient = module ? module->orientationId : 0;
+		int keyFlip = (module && module->flip) ? 1 : 0;
+		int keyBold = (module && module->bold) ? 1 : 0;
+		if (cacheValid && cacheText == text && cacheFs == keyFs && cacheAlign == keyAlign
+				&& cacheOrient == keyOrient && cacheFlip == keyFlip && cacheBold == keyBold
+				&& cacheW == box.size.x && cacheH == box.size.y) {
 			nvgFontSize(vg, cache.fs);
 			return cache;
 		}
@@ -538,13 +556,27 @@ struct SqueegeeLabelField : ui::TextField {
 
 		nvgFontSize(vg, best.fs);
 		cache = best;
-		cacheKey = key;
+		cacheText = text;
+		cacheFs = keyFs;
+		cacheAlign = keyAlign;
+		cacheOrient = keyOrient;
+		cacheFlip = keyFlip;
+		cacheBold = keyBold;
+		cacheW = box.size.x;
+		cacheH = box.size.y;
 		cacheValid = true;
 		return cache;
 	}
 
 	float lineCentreY(const Layout& L, int i) const {
 		return L.crossStart + L.fs * 0.5f + (float) i * L.lh;
+	}
+
+	/** Line width from the layout cache (no text measurement on the draw path). */
+	float lineWidth(const Layout& L, int i) const {
+		if (i >= 0 && i < (int) L.widths.size())
+			return L.widths[i];
+		return 0.f;
 	}
 
 	/**
@@ -774,7 +806,7 @@ struct SqueegeeLabelField : ui::TextField {
 					int b = std::min(ln.start + ln.len, selMax);
 					if (b <= a)
 						continue;
-					float wFull = measure(text.substr(ln.start, ln.len), vg);
+					float wFull = lineWidth(L, i);
 					float x0 = lineStartX(wFull) + measure(text.substr(ln.start, a - ln.start), vg);
 					float x1 = lineStartX(wFull) + measure(text.substr(ln.start, b - ln.start), vg);
 					float y = lineCentreY(L, i);
@@ -793,7 +825,7 @@ struct SqueegeeLabelField : ui::TextField {
 			if (ln.len <= 0)
 				continue;
 			std::string s = text.substr(ln.start, ln.len);
-			nvgText(vg, lineStartX(measure(s, vg)), lineCentreY(L, i), s.c_str(), NULL);
+			nvgText(vg, lineStartX(lineWidth(L, i)), lineCentreY(L, i), s.c_str(), NULL);
 		}
 
 		// Faint hint while the label is empty and not being edited.
@@ -816,7 +848,7 @@ struct SqueegeeLabelField : ui::TextField {
 			const LabelLine& ln = L.lines[ci];
 			int col = clampInt(c - ln.start, 0, ln.len);
 			std::string full = text.substr(ln.start, ln.len);
-			float wFull = measure(full, vg);
+			float wFull = lineWidth(L, ci);
 			float cx = lineStartX(wFull) + measure(full.substr(0, col), vg);
 			float y = lineCentreY(L, ci);
 			nvgFontSize(vg, L.fs);
