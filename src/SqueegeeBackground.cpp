@@ -6,6 +6,8 @@
 #include <map>
 #include <osdialog.h>
 #include <vector>
+#include <window/Svg.hpp>
+#include <app/ParamWidget.hpp>
 #define NANOSVG_IMPLEMENTATION
 #include <nanosvg.h>
 #define NANOSVGRAST_IMPLEMENTATION
@@ -1169,6 +1171,57 @@ struct RackBackgroundPainter : widget::Widget {
 /* ---------------------------------------------------------------- widget */
 
 /**
+	PB61303 push button drawn at a size that fits a 4 HP panel. The stock
+	component is 28 px and has no press feedback at this scale, so it is drawn
+	from its SVG with the transform scaled and the cap dimmed while held.
+	*/
+struct LitPushButton : app::ParamWidget {
+	std::shared_ptr<window::Svg> cap;
+
+	LitPushButton() {
+		cap = window::Svg::load(asset::system("res/ComponentLibrary/PB61303.svg"));
+		box.size = Vec(16.f, 16.f);
+	}
+
+	void draw(const DrawArgs& args) override {
+		if (!cap)
+			return;
+		engine::ParamQuantity* pq = getParamQuantity();
+		bool pressed = pq && pq->getValue() > 0.5f;
+		bool hovered = (APP->event && APP->event->hoveredWidget == this);
+
+		Vec svgSize = cap->getSize();
+		if (svgSize.x <= 0.f || svgSize.y <= 0.f)
+			return;
+		float k = box.size.x / svgSize.x;
+
+		nvgSave(args.vg);
+		// Scale about the centre, and shrink a touch while held.
+		float kk = pressed ? k * 0.94f : k;
+		nvgTranslate(args.vg, box.size.x * 0.5f, box.size.y * 0.5f);
+		nvgScale(args.vg, kk, kk);
+		nvgTranslate(args.vg, -svgSize.x * 0.5f, -svgSize.y * 0.5f);
+		window::svgDraw(args.vg, cap->handle);
+
+		if (pressed) {
+			nvgBeginPath(args.vg);
+			nvgCircle(args.vg, svgSize.x * 0.5f, svgSize.y * 0.5f, svgSize.x * 0.40f);
+			nvgFillColor(args.vg, nvgRGBAf(0.f, 0.f, 0.f, 0.38f));
+			nvgFill(args.vg);
+		}
+		nvgRestore(args.vg);
+
+		if (hovered) {
+			nvgBeginPath(args.vg);
+			nvgCircle(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, box.size.x * 0.5f - 0.5f);
+			nvgStrokeWidth(args.vg, 1.f);
+			nvgStrokeColor(args.vg, nvgRGBAf(1.f, 1.f, 1.f, 0.22f));
+			nvgStroke(args.vg);
+		}
+	}
+};
+
+/**
 	The standard PB61303 illuminated button light, but tinted with the module's
 	pattern colour instead of the fixed white the component ships with.
 	*/
@@ -1179,7 +1232,7 @@ struct ActiveLightWidget : app::ModuleLightWidget {
 		addBaseColor(nvgRGBf(1.f, 1.f, 1.f));
 		bgColor = color::BLACK_TRANSPARENT;
 		borderColor = color::BLACK_TRANSPARENT;
-		box.size = mm2px(Vec(9.f, 9.f));
+		box.size = Vec(9.f, 9.f);
 	}
 
 	void step() override {
@@ -1214,13 +1267,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
-		// On/off: the standard VCV illuminated push button, lit in the pattern colour.
+		// On/off: PB61303 drawn at 16 px (the stock component is 28 px), with the
+		// LED inside following the pattern colour.
 		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
-		addParam(createParamCentered<componentlibrary::PB61303>(buttonPos, module, ACTIVE_PARAM));
+		addParam(createParamCentered<LitPushButton>(buttonPos, module, ACTIVE_PARAM));
 		ActiveLightWidget* light = new ActiveLightWidget;
 		light->module = module;
 		light->firstLightId = ACTIVE_LIGHT;
 		light->bgModule = module;
+		light->box.size = Vec(9.f, 9.f);
 		light->box.pos = buttonPos.minus(light->box.size.div(2.f));
 		addChild(light);
 	}
