@@ -36,9 +36,10 @@ namespace squeegee {
 
 static const int BG_DEFAULT_HP = 4;
 /** Panel layout: four knob/jack pairs, then the on/off button under them. */
-static const float BG_KNOB_Y = 52.f;
-static const float BG_STEP_Y = 72.f;
-static const float BG_JACK_DY = 34.f;
+static const float BG_KNOB_Y = 46.f;
+static const float BG_STEP_Y = 76.f;
+/** Knob to its own jack; much smaller than the gap between pairs. */
+static const float BG_JACK_DY = 26.f;
 // Rack's res/ComponentLibrary/Rail.svg tiles 304x380: the metal rail with
 // screws is the first and last ~15 px. Keep exactly those, paint everything
 // else (including the shadow band under the top rail).
@@ -204,6 +205,11 @@ enum ParamId {
 	NUM_PARAMS
 };
 
+enum LightId {
+	ACTIVE_LIGHT,
+	NUM_LIGHTS
+};
+
 enum InputId {
 	SIZE_INPUT,
 	SPACING_INPUT,
@@ -247,13 +253,14 @@ struct SqueegeeBackground : Module {
 	std::string svgPath;
 
 	SqueegeeBackground() {
-		config(NUM_PARAMS, NUM_INPUTS, 0, 0);
+		config(NUM_PARAMS, NUM_INPUTS, NUM_LIGHTS, 0);
 
 		configParam(SIZE_PARAM, SIZE_LO, SIZE_HI, size, "Pattern size", " px");
 		configParam(SPACING_PARAM, SPACING_LO, SPACING_HI, spacing, "Pattern spacing", " px");
 		configParam<SwatchQuantity>(BG_PARAM, 0, NUM_SWATCHES - 1, bgId, "Background colour");
 		configParam<SwatchQuantity>(FG_PARAM, 0, NUM_SWATCHES - 1, fgId, "Pattern colour");
 		configButton(ACTIVE_PARAM, "On / off");
+		configLight(ACTIVE_LIGHT, "On");
 
 		configInput(SIZE_INPUT, "Size CV");
 		configInput(SPACING_INPUT, "Pattern spacing CV");
@@ -294,6 +301,7 @@ struct SqueegeeBackground : Module {
 
 	void process(const ProcessArgs& args) override {
 		sync();
+		lights[ACTIVE_LIGHT].setBrightness(active ? 1.f : 0.f);
 	}
 
 	NVGcolor bgColor() const {
@@ -1159,44 +1167,24 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
-/** The LED inside the panel button; its colour follows the pattern colour. */
-struct ActiveLed : widget::Widget {
-	SqueegeeBackground* module = nullptr;
+/**
+	The standard PB61303 illuminated button light, but tinted with the module's
+	pattern colour instead of the fixed white the component ships with.
+	*/
+struct ActiveLightWidget : app::ModuleLightWidget {
+	SqueegeeBackground* bgModule = nullptr;
 
-	void draw(const DrawArgs& args) override {
-		if (!module)
-			return;
-		NVGcolor c = module->patternColor();
-		bool on = module->active;
-		float r = std::min(box.size.x, box.size.y) * 0.5f;
-		float cx = box.size.x * 0.5f;
-		float cy = box.size.y * 0.5f;
+	ActiveLightWidget() {
+		addBaseColor(nvgRGBf(1.f, 1.f, 1.f));
+		bgColor = color::BLACK_TRANSPARENT;
+		borderColor = color::BLACK_TRANSPARENT;
+		box.size = mm2px(Vec(9.f, 9.f));
+	}
 
-		nvgBeginPath(args.vg);
-		nvgCircle(args.vg, cx, cy, r);
-		nvgFillColor(args.vg, nvgRGBf(0.06f, 0.06f, 0.07f));
-		nvgFill(args.vg);
-
-		float ir = r * 0.80f;
-		nvgBeginPath(args.vg);
-		nvgCircle(args.vg, cx, cy, ir);
-		if (on) {
-			NVGpaint g = nvgRadialGradient(args.vg, cx - ir * 0.3f, cy - ir * 0.3f,
-				ir * 0.15f, ir * 1.05f,
-				nvgRGBAf(c.r, c.g, c.b, 1.f),
-				nvgRGBAf(c.r * 0.42f, c.g * 0.42f, c.b * 0.42f, 1.f));
-			nvgFillPaint(args.vg, g);
-		}
-		else {
-			nvgFillColor(args.vg, nvgRGBAf(c.r * 0.18f, c.g * 0.18f, c.b * 0.18f, 1.f));
-		}
-		nvgFill(args.vg);
-
-		// Specular highlight, so it reads as a dome rather than a dot.
-		nvgBeginPath(args.vg);
-		nvgEllipse(args.vg, cx - ir * 0.28f, cy - ir * 0.40f, ir * 0.42f, ir * 0.24f);
-		nvgFillColor(args.vg, nvgRGBAf(1.f, 1.f, 1.f, on ? 0.55f : 0.16f));
-		nvgFill(args.vg);
+	void step() override {
+		if (bgModule && !baseColors.empty())
+			baseColors[0] = bgModule->patternColor();
+		ModuleLightWidget::step();
 	}
 };
 
@@ -1225,14 +1213,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
-		// On/off button: a metal bezel with an LED inside, in the pattern colour.
-		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 42.f);
-		addParam(createParamCentered<componentlibrary::LEDBezel>(buttonPos, module, ACTIVE_PARAM));
-		ActiveLed* led = new ActiveLed;
-		led->module = module;
-		led->box.size = Vec(17.545f, 17.545f);
-		led->box.pos = buttonPos.minus(led->box.size.div(2.f));
-		addChild(led);
+		// On/off: the standard VCV illuminated push button, lit in the pattern colour.
+		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
+		addParam(createParamCentered<componentlibrary::PB61303>(buttonPos, module, ACTIVE_PARAM));
+		ActiveLightWidget* light = new ActiveLightWidget;
+		light->module = module;
+		light->firstLightId = ACTIVE_LIGHT;
+		light->bgModule = module;
+		light->box.pos = buttonPos.minus(light->box.size.div(2.f));
+		addChild(light);
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -1335,26 +1324,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 					nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 					nvgFillColor(args.vg, txt);
 					for (int i = 0; i < 4; i++) {
-						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 17.f;
+						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 16.f;
 						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
 					}
 					nvgText(args.vg, box.size.x * 0.5f,
-						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 42.f - 21.f, "ACTIVE", NULL);
+						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 24.f, "ACTIVE", NULL);
 					nvgTextLetterSpacing(args.vg, 0.f);
 				}
 			}
 
-			NVGcolor sep = contrastColour(m->bgColor());
-			sep.a = 0.08f;
-			nvgBeginPath(args.vg);
-			for (int i = 1; i < 4; i++) {
-				float y = BG_KNOB_Y + BG_STEP_Y * (float) i - 25.f;
-				nvgMoveTo(args.vg, 4.f, y);
-				nvgLineTo(args.vg, box.size.x - 4.f, y);
-			}
-			nvgStrokeColor(args.vg, sep);
-			nvgStrokeWidth(args.vg, 1.f);
-			nvgStroke(args.vg);
 		}
 		else {
 			nvgBeginPath(args.vg);
