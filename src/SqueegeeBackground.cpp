@@ -238,6 +238,8 @@ struct SqueegeeBackground : Module {
 	int cacheRenders = 0;
 	/** Paints the skipped rail bands in magenta so they can be measured. */
 	bool debugBands = false;
+	/** Debug: shifts the rail grid in Y, so the exact offset can be dialled in. */
+	float railOffset = 0.f;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
@@ -903,12 +905,63 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 }
 
 
+/* ------------------------------------------------------- rail offset ---- */
+
+struct SqueegeeBackground;
+
+struct RailOffsetQuantity : Quantity {
+	SqueegeeBackground* module = nullptr;
+	static constexpr float RANGE = 400.f;
+	void setValue(float v) override { module->railOffset = math::clamp(v, -RANGE, RANGE); }
+	float getValue() override { return module->railOffset; }
+	float getDefaultValue() override { return 0.f; }
+	float getMinValue() override { return -RANGE; }
+	float getMaxValue() override { return RANGE; }
+	float getDisplayValue() override { return module->railOffset; }
+	void setDisplayValue(float v) override { setValue(v); }
+	int getDisplayPrecision() override { return 1; }
+	std::string getLabel() override { return "Rail offset Y"; }
+	std::string getUnit() override { return " px"; }
+};
+
+struct RailOffsetSlider : ui::Slider {
+	RailOffsetQuantity* quantity2 = nullptr;
+	RailOffsetSlider(SqueegeeBackground* m) {
+		quantity2 = new RailOffsetQuantity;
+		quantity2->module = m;
+		quantity = quantity2;
+	}
+	~RailOffsetSlider() override {
+		delete quantity2;
+	}
+};
+
+
 /* -------------------------------------------------------- rack painter --
  * A huge child of RackWidget inserted below the module container: drawn over
  * Rack's rail background, under every module, plug and cable.
  */
 
 struct SqueegeeBackgroundWidget;
+
+/** Calls fn(y0, y1) for every paintable band of [y, y + h]. */
+template <typename F>
+static void forEachBand(SqueegeeBackground* m, float y, float h, F fn) {
+	float rowH = (float) RACK_GRID_HEIGHT;
+	if (m->modeId == MODE_FULL_BLEED) {
+		fn(y, y + h);
+		return;
+	}
+	float off = m->railOffset;
+	int r0 = (int) std::floor((y - off) / rowH);
+	int r1 = (int) std::floor((y + h - off) / rowH);
+	for (int r = r0; r <= r1; r++) {
+		float y0 = std::max(y, (float) r * rowH + off + RAIL_TOP);
+		float y1 = std::min(y + h, (float) (r + 1) * rowH + off - RAIL_BOTTOM);
+		if (y1 > y0)
+			fn(y0, y1);
+	}
+}
 
 /**
 	Paints the pattern over the paintable bands of a rect. Shared by the direct
@@ -917,19 +970,9 @@ struct SqueegeeBackgroundWidget;
 	*/
 static void paintPatternAreas(NVGcontext* vg, SqueegeeBackground* m,
 		float x, float y, float w, float h, bool withBackground) {
-	if (m->modeId == MODE_FULL_BLEED) {
-		drawBackgroundArea(vg, m, x, y, w, h, withBackground);
-		return;
-	}
-	float rowH = (float) RACK_GRID_HEIGHT;
-	int r0 = (int) std::floor(y / rowH);
-	int r1 = (int) std::floor((y + h) / rowH);
-	for (int r = r0; r <= r1; r++) {
-		float y0 = std::max(y, (float) r * rowH + RAIL_TOP);
-		float y1 = std::min(y + h, (float) (r + 1) * rowH - RAIL_BOTTOM);
-		if (y1 > y0)
-			drawBackgroundArea(vg, m, x, y0, w, y1 - y0, withBackground);
-	}
+	forEachBand(m, y, h, [&](float y0, float y1) {
+		drawBackgroundArea(vg, m, x, y0, w, y1 - y0, withBackground);
+	});
 }
 
 /** Pattern-only layer, rendered into the cache in white; tinted at blit time. */
@@ -1026,35 +1069,11 @@ struct RackBackgroundPainter : widget::Widget {
 	/** Background colour only, honouring the full-bleed / interior split. */
 	void fillBackground(NVGcontext* vg, const math::Rect& c) {
 		nvgBeginPath(vg);
-		if (module->modeId == MODE_FULL_BLEED) {
-			nvgRect(vg, RECT_ARGS(c));
-		}
-		else {
-			iterateBands(c, [&](float y0, float y1) {
-				nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
-			});
-		}
+		forEachBand(module, c.pos.y, c.size.y, [&](float y0, float y1) {
+			nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
+		});
 		nvgFillColor(vg, module->bgColor());
 		nvgFill(vg);
-	}
-
-	/** Calls fn(y0, y1) for every paintable band of the visible area. */
-	template <typename F>
-	void iterateBands(const math::Rect& c, F fn) {
-		if (module->modeId == MODE_FULL_BLEED) {
-			fn(c.pos.y, c.pos.y + c.size.y);
-			return;
-		}
-		// Interior: 15 px of rail at the top and bottom of every 3U row.
-		float rowH = (float) RACK_GRID_HEIGHT;
-		int r0 = (int) std::floor(c.pos.y / rowH);
-		int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH);
-		for (int r = r0; r <= r1; r++) {
-			float y0 = std::max(c.pos.y, (float) r * rowH + RAIL_TOP);
-			float y1 = std::min(c.pos.y + c.size.y, (float) (r + 1) * rowH - RAIL_BOTTOM);
-			if (y1 > y0)
-				fn(y0, y1);
-		}
 	}
 
 	/** Unecached path; identical to what the cache bakes. */
@@ -1152,11 +1171,12 @@ struct RackBackgroundPainter : widget::Widget {
 			nvgSave(args.vg);
 			nvgBeginPath(args.vg);
 			float rowH = (float) RACK_GRID_HEIGHT;
-			int r0 = (int) std::floor(c.pos.y / rowH) - 1;
-			int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH) + 1;
+			float off = module->railOffset;
+			int r0 = (int) std::floor((c.pos.y - off) / rowH) - 1;
+			int r1 = (int) std::floor((c.pos.y + c.size.y - off) / rowH) + 1;
 			for (int r = r0; r <= r1; r++) {
-				float y0 = (float) r * rowH - RAIL_TOP;
-				float y1 = (float) r * rowH + RAIL_BOTTOM;
+				float y0 = (float) r * rowH + off - RAIL_TOP;
+				float y1 = (float) r * rowH + off + RAIL_BOTTOM;
 				float cy0 = std::max(c.pos.y, y0);
 				float cy1 = std::min(c.pos.y + c.size.y, y1);
 				if (cy1 > cy0)
@@ -1389,6 +1409,14 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuLabel("Rail offset (debug)"));
+		{
+			RailOffsetSlider* slider = new RailOffsetSlider(m);
+			slider->box.size = Vec(200.f, 20.f);
+			menu->addChild(slider);
+		}
+		menu->addChild(createMenuItem("Reset rail offset", "", [=]() { m->railOffset = 0.f; }));
 		menu->addChild(createCheckMenuItem("Show rail bands (debug)", "",
 			[=]() { return m->debugBands; }, [=]() { m->debugBands = !m->debugBands; }));
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
