@@ -5,6 +5,9 @@
   "brand": "Squeegee",
   "license": "MIT",
   "author": "Adam Hruby",
+  "authorUrl": "https://github.com/adamhruby",
+  "pluginUrl": "https://github.com/adamhruby/squeegee",
+  "sourceUrl": "https://github.com/adamhruby/squeegee",
   "description": "Typographic labels, blank panels and a patterned rack backdrop for VCV Rack",
   "modules": [
     {

@@ -1,6 +1,9 @@
 build/
-dist/*.vcvplugin
+dist/
 *.dylib
 *.o
 *.d
 .DS_Store
+
+# Demo video renders are far too large for git (hundreds of MB).
+demo/*.mp4
