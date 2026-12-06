@@ -913,8 +913,10 @@ struct PatternLayer : widget::Widget {
 			return;
 		nvgSave(args.vg);
 		nvgTranslate(args.vg, (float) -originX, (float) -originY);
+		// Drawn in the module's own pattern colour: tinting the blit instead made
+		// the whole background come out much darker than the direct path.
 		drawBackgroundArea(args.vg, module, (float) originX, (float) originY,
-			box.size.x, box.size.y, false, true, nvgRGBf(1.f, 1.f, 1.f));
+			box.size.x, box.size.y, false);
 		nvgRestore(args.vg);
 	}
 };
@@ -1035,13 +1037,15 @@ struct RackBackgroundPainter : widget::Widget {
 		// A CV into Size or Spacing changes it every frame, so the module would
 		// rebuild the texture just as often as it draws — twice the work and a
 		// stutter each time. Draw straight instead while those inputs are live.
-		bool geometryLive = module->inputs[SIZE_INPUT].isConnected()
-			|| module->inputs[SPACING_INPUT].isConnected();
+		bool modulated = module->inputs[SIZE_INPUT].isConnected()
+			|| module->inputs[SPACING_INPUT].isConnected()
+			|| module->inputs[BG_INPUT].isConnected()
+			|| module->inputs[FG_INPUT].isConnected();
 
-		if (module->cacheEnabled && !geometryLive) {
+		if (module->cacheEnabled && !modulated) {
 			// Geometry key: everything that changes the shapes. Colour is not in it.
-			std::string key = string::f("%d|%d|%d|%d|%s|%.1f|%.1f|%.1f|%.1f",
-				module->patternId, module->spacing, module->size, module->modeId,
+			std::string key = string::f("%d|%d|%d|%d|%d|%s|%.1f|%.1f|%.1f|%.1f",
+				module->patternId, module->spacing, module->size, module->modeId, module->fgId,
 				module->svgPath.c_str(), c.pos.x, c.pos.y, c.size.x, c.size.y);
 
 			if (key != lastKey) {
@@ -1079,16 +1083,13 @@ struct RackBackgroundPainter : widget::Widget {
 				}
 
 				if (handle >= 0) {
-					// Tint at blit time: the texture holds a white mask, so a colour
-					// change costs nothing beyond this fill.
+					// Straight blit: the texture already holds the final colours.
 					nvgSave(args.vg);
-					nvgGlobalTint(args.vg, module->patternColor());
 					nvgBeginPath(args.vg);
 					nvgRect(args.vg, c.pos.x, c.pos.y, c.size.x, c.size.y);
 					nvgFillPaint(args.vg, nvgImagePattern(args.vg,
 						c.pos.x, c.pos.y, c.size.x, c.size.y, 0.f, handle, 1.f));
 					nvgFill(args.vg);
-					nvgGlobalTint(args.vg, nvgRGBf(1.f, 1.f, 1.f));
 					nvgRestore(args.vg);
 					drawn = true;
 				}
@@ -1323,8 +1324,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
 		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
 			m->paintCached ? "cached" : "direct", m->cacheRenders)));
-		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()))
-			menu->addChild(createMenuLabel("Cache idle: Size/Spacing are CV-driven"));
+		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()
+				|| m->inputs[BG_INPUT].isConnected() || m->inputs[FG_INPUT].isConnected()))
+			menu->addChild(createMenuLabel("Cache idle: a CV input is connected"));
 
 		// CV input range: how volts map onto each parameter's full range
 		menu->addChild(new ui::MenuSeparator);
