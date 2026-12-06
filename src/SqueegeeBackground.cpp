@@ -1032,10 +1032,10 @@ struct PatternCache : widget::FramebufferWidget {
 			FramebufferWidget::draw(args);
 	}
 
-	void setRect(SqueegeeBackground* m, const math::Rect& r) {
+	void setRect(SqueegeeBackground* m, const math::Rect& r, float oy) {
 		layer->module = m;
 		layer->originX = r.pos.x;
-		layer->originY = r.pos.y;
+		layer->originY = r.pos.y + oy;
 		layer->box.pos = Vec(0.f, 0.f);
 		layer->box.size = r.size;
 		// The framebuffer lives at the painter's origin; the caller translates the
@@ -1074,10 +1074,19 @@ struct RackBackgroundPainter : widget::Widget {
 	}
 
 	/** Background colour only, honouring the full-bleed / interior split. */
+	/**
+		clipBox arrives in this widget's local space, while the rail grid is laid
+		out in rack space — the painter sits at box.pos = (-BG_EXTENT/2, ...), so
+		the two differ by a constant. Bands are computed in rack space and mapped
+		back here; without this the bands landed 220 px off (50000 mod 380).
+		*/
+	float originY() const { return box.pos.y; }
+
 	void fillBackground(NVGcontext* vg, const math::Rect& c) {
+		float oy = originY();
 		nvgBeginPath(vg);
-		forEachBand(module, c.pos.y, c.size.y, [&](float y0, float y1) {
-			nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
+		forEachBand(module, c.pos.y + oy, c.size.y, [&](float y0, float y1) {
+			nvgRect(vg, c.pos.x, y0 - oy, c.size.x, y1 - y0);
 		});
 		nvgFillColor(vg, module->bgColor());
 		nvgFill(vg);
@@ -1085,7 +1094,10 @@ struct RackBackgroundPainter : widget::Widget {
 
 	/** Unecached path; identical to what the cache bakes. */
 	void drawAreas(NVGcontext* vg, const math::Rect& c, bool withBackground) {
-		paintPatternAreas(vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y, withBackground);
+		float oy = originY();
+		forEachBand(module, c.pos.y + oy, c.size.y, [&](float y0, float y1) {
+			drawBackgroundArea(vg, module, c.pos.x, y0 - oy, c.size.x, y1 - y0, withBackground);
+		});
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -1136,7 +1148,7 @@ struct RackBackgroundPainter : widget::Widget {
 					// drop its GL texture; the tree's own draw call is ignored.
 					addChild(cache);
 				}
-				cache->setRect(module, c);
+				cache->setRect(module, c, originY());
 
 				// Render it ourselves instead of going through
 				// FramebufferWidget::draw(). Rack marks framebuffers dirty for
@@ -1179,15 +1191,17 @@ struct RackBackgroundPainter : widget::Widget {
 			nvgBeginPath(args.vg);
 			float rowH = (float) RACK_GRID_HEIGHT;
 			float off = module->railOffset;
-			int r0 = (int) std::floor((c.pos.y - off) / rowH) - 1;
-			int r1 = (int) std::floor((c.pos.y + c.size.y - off) / rowH) + 1;
+			float oy = originY();
+			float ry = c.pos.y + oy;   // rack-space top of the visible area
+			int r0 = (int) std::floor((ry - off) / rowH) - 1;
+			int r1 = (int) std::floor((ry + c.size.y - off) / rowH) + 1;
 			for (int r = r0; r <= r1; r++) {
 				float y0 = (float) r * rowH + off - RAIL_TOP;
 				float y1 = (float) r * rowH + off + RAIL_BOTTOM;
-				float cy0 = std::max(c.pos.y, y0);
-				float cy1 = std::min(c.pos.y + c.size.y, y1);
+				float cy0 = std::max(ry, y0);
+				float cy1 = std::min(ry + c.size.y, y1);
 				if (cy1 > cy0)
-					nvgRect(args.vg, c.pos.x, cy0, c.size.x, cy1 - cy0);
+					nvgRect(args.vg, c.pos.x, cy0 - oy, c.size.x, cy1 - cy0);
 			}
 			nvgFillColor(args.vg, nvgRGBAf(1.f, 0.f, 1.f, 0.45f));
 			nvgFill(args.vg);
