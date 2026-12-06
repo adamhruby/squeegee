@@ -901,6 +901,28 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 
 struct SqueegeeBackgroundWidget;
 
+/**
+	Paints the pattern over the paintable bands of a rect. Shared by the direct
+	path and the cache so the two can never drift apart (the cache used to paint
+	the pattern across Rack's rails while the direct path skipped them).
+	*/
+static void paintPatternAreas(NVGcontext* vg, SqueegeeBackground* m,
+		float x, float y, float w, float h, bool withBackground) {
+	if (m->modeId == MODE_FULL_BLEED) {
+		drawBackgroundArea(vg, m, x, y, w, h, withBackground);
+		return;
+	}
+	float rowH = (float) RACK_GRID_HEIGHT;
+	int r0 = (int) std::floor(y / rowH);
+	int r1 = (int) std::floor((y + h) / rowH);
+	for (int r = r0; r <= r1; r++) {
+		float y0 = std::max(y, (float) r * rowH + RAIL_TOP);
+		float y1 = std::min(y + h, (float) (r + 1) * rowH - RAIL_BOTTOM);
+		if (y1 > y0)
+			drawBackgroundArea(vg, m, x, y0, w, y1 - y0, withBackground);
+	}
+}
+
 /** Pattern-only layer, rendered into the cache in white; tinted at blit time. */
 struct PatternLayer : widget::Widget {
 	SqueegeeBackground* module = nullptr;
@@ -913,9 +935,10 @@ struct PatternLayer : widget::Widget {
 			return;
 		nvgSave(args.vg);
 		nvgTranslate(args.vg, (float) -originX, (float) -originY);
-		// Drawn in the module's own pattern colour: tinting the blit instead made
-		// the whole background come out much darker than the direct path.
-		drawBackgroundArea(args.vg, module, (float) originX, (float) originY,
+		// Drawn in the module's own pattern colour, and split into the same bands
+		// as the direct path — otherwise the cache painted the pattern over Rack's
+		// rails while the direct path did not.
+		paintPatternAreas(args.vg, module, (float) originX, (float) originY,
 			box.size.x, box.size.y, false);
 		nvgRestore(args.vg);
 	}
@@ -975,6 +998,22 @@ struct RackBackgroundPainter : widget::Widget {
 	int stableFrames = 0;
 	bool stale = true;
 
+	/**
+		Full bleed paints over Rack's rails; interior must leave them showing, so
+		the painter goes *under* the rail widget and the rails simply occlude a
+		continuous pattern. Clipping the pattern into bands instead left hard cuts
+		through the artwork at every rail.
+		*/
+	void place() {
+		app::RackWidget* rack = (APP->scene ? APP->scene->rack : NULL);
+		if (!rack || !module || parent)
+			return;
+		// One layer only: Rack's rail SVG paints an opaque tile behind the metal,
+		// so a painter placed under it would never be seen. Interior mode leaves
+		// the rails alone by skipping those bands instead.
+		rack->addChildBelow(this, rack->getModuleContainer());
+	}
+
 	/** Background colour only, honouring the full-bleed / interior split. */
 	void fillBackground(NVGcontext* vg, const math::Rect& c) {
 		nvgBeginPath(vg);
@@ -982,40 +1021,36 @@ struct RackBackgroundPainter : widget::Widget {
 			nvgRect(vg, RECT_ARGS(c));
 		}
 		else {
-			float rowH = (float) RACK_GRID_HEIGHT;
-			int r0 = (int) std::floor(c.pos.y / rowH);
-			int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH);
-			for (int r = r0; r <= r1; r++) {
-				float y0 = std::max(c.pos.y, (float) r * rowH + RAIL_TOP);
-				float y1 = std::min(c.pos.y + c.size.y, (float) (r + 1) * rowH - RAIL_BOTTOM);
-				if (y1 > y0)
-					nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
-			}
+			iterateBands(c, [&](float y0, float y1) {
+				nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
+			});
 		}
 		nvgFillColor(vg, module->bgColor());
 		nvgFill(vg);
 	}
 
-	/** Unecached path: identical to what the module did before the cache. */
-	void drawAreas(NVGcontext* vg, const math::Rect& c, bool withBackground) {
+	/** Calls fn(y0, y1) for every paintable band of the visible area. */
+	template <typename F>
+	void iterateBands(const math::Rect& c, F fn) {
 		if (module->modeId == MODE_FULL_BLEED) {
-			drawBackgroundArea(vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y, withBackground);
+			fn(c.pos.y, c.pos.y + c.size.y);
 			return;
 		}
-
-		// Interior: keep Rack's rails, paint only the space between them.
+		// Interior: 15 px of rail at the top and bottom of every 3U row.
 		float rowH = (float) RACK_GRID_HEIGHT;
 		int r0 = (int) std::floor(c.pos.y / rowH);
 		int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH);
 		for (int r = r0; r <= r1; r++) {
-			float top = (float) r * rowH + RAIL_TOP;
-			float bottom = (float) (r + 1) * rowH - RAIL_BOTTOM;
-			float y0 = std::max(c.pos.y, top);
-			float y1 = std::min(c.pos.y + c.size.y, bottom);
-			if (y1 <= y0)
-				continue;
-			drawBackgroundArea(vg, module, c.pos.x, y0, c.size.x, y1 - y0, withBackground);
+			float y0 = std::max(c.pos.y, (float) r * rowH + RAIL_TOP);
+			float y1 = std::min(c.pos.y + c.size.y, (float) (r + 1) * rowH - RAIL_BOTTOM);
+			if (y1 > y0)
+				fn(y0, y1);
 		}
+	}
+
+	/** Unecached path; identical to what the cache bakes. */
+	void drawAreas(NVGcontext* vg, const math::Rect& c, bool withBackground) {
+		paintPatternAreas(vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y, withBackground);
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -1159,7 +1194,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		// A huge box, so the clip box passed to draw() is the visible rack area.
 		painter->box.pos = Vec(-BG_EXTENT * 0.5f, -BG_EXTENT * 0.5f);
 		painter->box.size = Vec(BG_EXTENT, BG_EXTENT);
-		rack->addChildBelow(painter, rack->getModuleContainer());
+		painter->place();
 	}
 
 	void detach() {
@@ -1180,6 +1215,10 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			attach();
 		else if (!shouldPaint && painter)
 			detach();
+		// The mode can change from the menu or by loading a patch, and the painter
+		// has to move between "under the rails" and "over the rails" to match.
+		if (painter)
+			painter->place();
 		ModuleWidget::step();
 	}
 
