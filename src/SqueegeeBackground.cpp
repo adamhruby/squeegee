@@ -986,4 +986,4 @@ RackBackgroundPainter::~RackBackgroundPainter() {
 } // namespace squeegee
 
 
-Model* modelSqueegeeBackground = createModel<squeegee::SqueegeeBackground, squeegee::SqueegeeBackgroundWidget>("SqueegeeBackground");
+Model* modelSqueegeeBackground = createModel<squeegee::SqueegeeBackground, squeegee::SqueegeeBackgroundWidget>("Backdrop");

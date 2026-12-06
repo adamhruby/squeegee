@@ -71,9 +71,9 @@ struct SqueegeeLabel : Module {
 	int orientationId = ORIENT_VERTICAL;
 	int fontSize = 64;
 	bool bold = true;
-	int alignId = ALIGN_START;
+	int alignId = ALIGN_END;
 	/** Turn the text 180°: the baseline sits on the left instead of the right. */
-	bool flip = false;
+	bool flip = true;
 
 	/** Set when the text was changed from outside the text field (patch/preset load). */
 	bool textDirty = false;
@@ -1006,8 +1006,8 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
 			m->fontSize = 64;
 			m->bold = true;
-			m->alignId = SqueegeeLabel::ALIGN_START;
-			m->flip = false;
+			m->alignId = SqueegeeLabel::ALIGN_END;
+			m->flip = true;
 			m->textDirty = true;
 		}));
 	}
@@ -1023,4 +1023,4 @@ constexpr float SqueegeeLabelWidget::GRIP_LOGO_PAD_TOP;
 } // namespace squeegee
 
 
-Model* modelSqueegeeLabel = createModel<squeegee::SqueegeeLabel, squeegee::SqueegeeLabelWidget>("SqueegeeLabel");
+Model* modelSqueegeeLabel = createModel<squeegee::SqueegeeLabel, squeegee::SqueegeeLabelWidget>("Typo");

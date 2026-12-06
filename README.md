@@ -1,12 +1,12 @@
 # Squeegee — VCV Rack 2
 
-Plugin se dvěma moduly:
+Vydává **Squeegee**: tři moduly — **Typo**, **Blank**, **Backdrop**.
 
-* **Squeegee Typo** (`SqueegeeLabel`) — přepisovatelný label, text se píše přímo do panelu
+* **Squeegee Typo** (`Typo`) — přepisovatelný label, text se píše přímo do panelu
   (chování NYSTHI Label / LabelSlim), font **iA Writer Duo S**, Apple crayon paleta.
-* **Squeegee Blank** (`SqueegeeBlank`) — prázdný panel, jen barva pozadí, libovolně
+* **Squeegee Blank** (`Blank`) — prázdný panel, jen barva pozadí, libovolně
   resizeovatelný 1–100 HP (za levý i pravý okraj), bez loga.
-* **Squeegee Background** (`SqueegeeBackground`) — přebarví **celé pozadí racku**:
+* **Squeegee Backdrop** (`Backdrop`) — přebarví **celé pozadí racku**:
   Apple crayon barvy + vzory (puntíky, pruhy, mřížka), full bleed nebo jen vnitřek
   mezi lištami.
 
@@ -20,9 +20,9 @@ Plugin se dvěma moduly:
 | Barva písma | stejná paleta (default **Strawberry**) |
 | Default | **Mid 2 HP, 32 px, Bold**, bílé písmo na čistě černém pozadí, zarovnání Start |
 | Font | iA Writer Duo S Regular / Bold (SIL OFL 1.1, přibalený) |
-| Orientace | Vertical (default, zdola nahoru) / Horizontal top / Horizontal mid / Horizontal bottom |
+| Orientace | Vertical (default, otočeno o 180°, zarovnáno dolů) / Horizontal top / Horizontal mid / Horizontal bottom |
 | Rotace | **Rotate 180 (vertical)** — účaří na levé straně místo pravé |
-| Zarovnání | Start (default) / Centre / End — ve směru čtení |
+| Zarovnání | Start / Centre / **End (default)** — ve směru čtení |
 | Velikost | 12, 16, 20, 24, 32, 40, 52, 64, 96, 112, 128, 160, 192, 224, 256 px |
 | Vertikální mód | nulový padding, žádné zalamování; text se zmenší, když se nevejde; **Shift+Enter** přidá řádek, pokud je místo |
 | Horizontální mód | padding 16 px zleva, zprava a zespoda (shora 0), **automatické zalamování** řádků (měří se reálný řetězec, takže nikdy nepřeteče), **Enter = nový řádek**; písmo se zmenší až když je box plný — a jen na největší velikost, která se vejde |
@@ -92,7 +92,7 @@ Prázdný panel na vyplnění děr v patchi. Žádné porty, žádný text, žá
 Šířka i barva se ukládají do patche (`widthHP`, `bgHex`). Maximum je konstanta
 `BLANK_MAX_HP` v `src/SqueegeeBlank.cpp`.
 
-## Squeegee Background
+## Squeegee Backdrop
 
 Modul 4 HP, který překreslí pozadí celého racku (a svůj panel kreslí jako 1:1 náhled).
 
@@ -143,7 +143,7 @@ moduly). Patch s tímto modulem je nepřenosný na stroj bez pluginu (uvidí sta
 Balíček `dist/Squeegee-2.0.0-mac-arm64.vcvplugin` už je zbuildovaný.
 
 ```bash
-cp ~/Code/VCV/squeegee-label/dist/Squeegee-2.0.0-mac-arm64.vcvplugin \
+cp ~/Code/VCV/squeegee/dist/Squeegee-2.0.0-mac-arm64.vcvplugin \
    "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
@@ -162,7 +162,7 @@ V modul browseru pak najdeš **Squeegee → Label** (sekce Utility).
 ### B) Přes `make install`
 
 ```bash
-cd ~/Code/VCV/squeegee-label
+cd ~/Code/VCV/squeegee
 make install     # zbuildí, zabalí a zkopíruje balíček do plugins-mac-arm64
 ```
 
@@ -192,7 +192,7 @@ cd ~/Code/VCV
 curl -LO https://vcvrack.com/downloads/Rack-SDK-2.6.4-mac-arm64.zip
 unzip -q Rack-SDK-2.6.4-mac-arm64.zip      # vznikne ~/Code/VCV/Rack-SDK
 
-cd ~/Code/VCV/squeegee-label
+cd ~/Code/VCV/squeegee
 make            # plugin.dylib
 make dist       # dist/Squeegee-2.0.0-mac-arm64.vcvplugin
 make install    # rovnou do Rack2 user folderu
@@ -208,7 +208,7 @@ podle něj modul registruje.
 ## Struktura
 
 ```
-squeegee-label/
+squeegee/
 ├── Makefile
 ├── plugin.json              # manifest pluginu a modulu
 ├── src/
@@ -216,7 +216,7 @@ squeegee-label/
 │   ├── plugin.cpp           # void init(Plugin*) — Rack 2.5+ API
 │   ├── SqueegeeLabel.cpp    # label: modul + widget + textové pole
 │   ├── SqueegeeBlank.cpp    # blank: modul + widget + dva resize handle
-│   ├── SqueegeeBackground.cpp # background: modul + rack painter + vzory
+│   ├── SqueegeeBackground.cpp # Backdrop: modul + rack painter + vzory
 │   ├── Logo.hpp             # sdílené kreslení loga (nanoVG cesty)
 │   ├── Swatches.hpp         # sdílená Apple crayon paleta (48 barev)
 ├── res/fonts/               # iA Writer Duo S Regular + Bold + OFL licence

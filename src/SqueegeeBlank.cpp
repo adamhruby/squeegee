@@ -225,4 +225,4 @@ constexpr float SqueegeeBlankWidget::HANDLE_W;
 } // namespace squeegee
 
 
-Model* modelSqueegeeBlank = createModel<squeegee::SqueegeeBlank, squeegee::SqueegeeBlankWidget>("SqueegeeBlank");
+Model* modelSqueegeeBlank = createModel<squeegee::SqueegeeBlank, squeegee::SqueegeeBlankWidget>("Blank");

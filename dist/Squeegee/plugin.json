@@ -5,36 +5,36 @@
   "brand": "Squeegee",
   "license": "MIT",
   "author": "Adam Hruby",
-  "description": "Rewritable labels and blank panels for VCV Rack",
+  "description": "Typographic labels, blank panels and a patterned rack backdrop for VCV Rack",
   "modules": [
     {
-      "slug": "SqueegeeLabel",
+      "slug": "Typo",
       "name": "Typo",
-      "description": "Rewritable label. Type directly into the panel. iA Writer Duo S, Apple crayon palette, three widths, vertical or horizontal.",
+      "description": "Rewritable label: type straight into the panel. iA Writer Duo S, Apple crayon palette, 1-64 HP, vertical or horizontal.",
       "tags": [
         "Utility"
       ],
-      "manualUrl": "https://github.com/adamhruby/squeegee-label/blob/main/README.md"
+      "manualUrl": "https://github.com/adamhruby/squeegee/blob/main/README.md"
     },
     {
-      "slug": "SqueegeeBlank",
+      "slug": "Blank",
       "name": "Blank",
-      "description": "Blank panel with the Apple crayon background palette, freely resizable from 1 HP to 100 HP.",
+      "description": "Blank panel in any Apple crayon colour, freely resizable from 1 HP to 100 HP.",
       "tags": [
         "Blank",
         "Utility"
       ],
-      "manualUrl": "https://github.com/adamhruby/squeegee-label/blob/main/README.md"
+      "manualUrl": "https://github.com/adamhruby/squeegee/blob/main/README.md"
     },
     {
-      "slug": "SqueegeeBackground",
-      "name": "Background",
-      "description": "Repaints the whole rack background: Apple crayon colours plus dots, stripes and grid, full bleed or interior.",
+      "slug": "Backdrop",
+      "name": "Backdrop",
+      "description": "Repaints the whole rack background: Apple crayon colours plus tile and symbol patterns, CV-controlled, full bleed or interior.",
       "tags": [
         "Visual",
         "Utility"
       ],
-      "manualUrl": "https://github.com/adamhruby/squeegee-label/blob/main/README.md"
+      "manualUrl": "https://github.com/adamhruby/squeegee/blob/main/README.md"
     }
   ]
 }
