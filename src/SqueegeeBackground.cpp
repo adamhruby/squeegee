@@ -1,0 +1,814 @@
+#include "plugin.hpp"
+#include "Swatches.hpp"
+#include "Logo.hpp"
+
+#include <sys/stat.h>
+#include <map>
+#include <osdialog.h>
+#define NANOSVG_IMPLEMENTATION
+#include <nanosvg.h>
+
+// Squeegee Background — repaints the whole rack background.
+//
+// Rack draws the rack background as the first child of `app::RackWidget`: a
+// `RailWidget` that tiles `res/ComponentLibrary/Rail.svg` (a 304x380 px tile
+// whose first rect is an opaque #303030, with the rails baked into its top and
+// bottom edges). There is no API to replace that SVG, so this module registers
+// its own painter widget *below the module container* and paints whatever it
+// likes there:
+//
+//     rack->addChildBelow(painter, rack->getModuleContainer());
+//
+// The painter is drawn after the rail (covering Rack's background) and before
+// every module, plug and cable, so it never eats clicks and never covers a
+// module. It draws over `args.clipBox` in rack coordinates, so the pattern
+// scrolls and zooms with the rack for free.
+//
+// Every pattern is a pure function of the rack coordinates (a lattice plus an
+// integer hash per cell), so all of them tile seamlessly in every direction.
+
+
+namespace squeegee {
+
+
+static const int BG_DEFAULT_HP = 4;
+// Rack's res/ComponentLibrary/Rail.svg tiles 304x380: the metal rail with
+// screws is the first and last ~15 px. Keep exactly those, paint everything
+// else (including the shadow band under the top rail).
+/** Last path component, for menu labels. */
+static std::string fileLabel(const std::string& path) {
+	size_t slash = path.find_last_of('/');
+	return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+static const float RAIL_TOP = 15.f;
+static const float RAIL_BOTTOM = 15.f;
+/** The painter's box is huge so its clip box is always the visible area. */
+static const float BG_EXTENT = 100000.f;
+
+enum PatternId {
+	PATTERN_SOLID,
+	PATTERN_POLKA,
+	PATTERN_STRIPES,
+	PATTERN_GRID,
+	PATTERN_HEARTS,
+	PATTERN_LIPS,
+	PATTERN_STARS,
+	PATTERN_BRUTALIST,
+	PATTERN_HOUNDSTOOTH,
+	PATTERN_FHOLE,
+	PATTERN_CIRCLES,
+	PATTERN_MAZE,
+	PATTERN_MUSHROOM,
+	PATTERN_STAR,
+	PATTERN_TREE,
+	PATTERN_UMBRELLA,
+	PATTERN_CLOUD,
+	PATTERN_LIGHTNING,
+	PATTERN_GLOBE,
+	PATTERN_RECYCLE,
+	PATTERN_RADIOACTIVE,
+	PATTERN_CUSTOM,
+};
+
+/** Raster patterns shipped in res/patterns: white on transparent, tinted live.
+motif = false: the image is a seamless tile filling its lattice cell.
+motif = true:  the image is a single glyph, drawn `size` px wide and staggered. */
+struct RasterPattern {
+	const char* path;
+	bool motif;
+	bool stagger;
+};
+
+static const RasterPattern RASTER_PATTERNS[] = {
+	{"res/patterns/brutalist.png", false, false},
+	{"res/patterns/houndstooth.png", false, false},
+	{"res/patterns/fhole.png", true, true},
+	{"res/patterns/circles.png", false, false},
+	{"res/patterns/maze.png", false, false},
+	{"res/patterns/mushroom.png", true, true},
+	{"res/patterns/star.png", true, true},
+	{"res/patterns/tree.png", true, true},
+	{"res/patterns/umbrella.png", true, true},
+	{"res/patterns/cloud.png", true, true},
+	{"res/patterns/lightning.png", true, true},
+	{"res/patterns/globe.png", true, true},
+	{"res/patterns/recycle.png", true, true},
+	{"res/patterns/radioactive.png", true, true},
+};
+
+static const RasterPattern* rasterPattern(int patternId) {
+	int i = patternId - PATTERN_BRUTALIST;
+	if (i < 0 || i >= (int) (sizeof(RASTER_PATTERNS) / sizeof(RASTER_PATTERNS[0])))
+		return NULL;
+	return &RASTER_PATTERNS[i];
+}
+
+enum ModeId {
+	MODE_FULL_BLEED,
+	MODE_INTERIOR,
+};
+
+static const int NUM_SPACINGS = 11;
+static const int SPACINGS[NUM_SPACINGS] = {16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512};
+
+static const int NUM_SIZES = 22;
+static const int SIZES[NUM_SIZES] = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32,
+	40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512};
+
+/* ----------------------------------------------------------- primitives */
+
+/** Deterministic 0..1 hash of a lattice cell, so patterns tile and never jitter. */
+static float hash01(int x, int y, int seed) {
+	unsigned int h = (unsigned int) x * 374761393u
+		+ (unsigned int) y * 668265263u
+		+ (unsigned int) seed * 1442695041u;
+	h = (h ^ (h >> 13)) * 1274126177u;
+	h ^= h >> 16;
+	return (float) (h & 0xFFFFFFu) / (float) 0xFFFFFFu;
+}
+
+/** Adds a circle as a subpath, without nvgCircle's implicit nvgBeginPath. */
+static void circleSubpath(NVGcontext* vg, float cx, float cy, float r) {
+	const float k = 0.5522847f * r;
+	nvgMoveTo(vg, cx + r, cy);
+	nvgBezierTo(vg, cx + r, cy + k, cx + k, cy + r, cx, cy + r);
+	nvgBezierTo(vg, cx - k, cy + r, cx - r, cy + k, cx - r, cy);
+	nvgBezierTo(vg, cx - r, cy - k, cx - k, cy - r, cx, cy - r);
+	nvgBezierTo(vg, cx + k, cy - r, cx + r, cy - k, cx + r, cy);
+	nvgClosePath(vg);
+}
+
+/** Adds a heart as a subpath, centred on (cx, cy), `k` px across. */
+static void heartSubpath(NVGcontext* vg, float cx, float cy, float k) {
+	nvgMoveTo(vg, cx, cy + 0.50f * k);
+	nvgBezierTo(vg, cx, cy + 0.50f * k, cx - 0.50f * k, cy + 0.15f * k, cx - 0.50f * k, cy - 0.20f * k);
+	nvgBezierTo(vg, cx - 0.50f * k, cy - 0.40f * k, cx - 0.35f * k, cy - 0.50f * k, cx - 0.20f * k, cy - 0.50f * k);
+	nvgBezierTo(vg, cx - 0.08f * k, cy - 0.50f * k, cx - 0.02f * k, cy - 0.43f * k, cx, cy - 0.35f * k);
+	nvgBezierTo(vg, cx + 0.02f * k, cy - 0.43f * k, cx + 0.08f * k, cy - 0.50f * k, cx + 0.20f * k, cy - 0.50f * k);
+	nvgBezierTo(vg, cx + 0.35f * k, cy - 0.50f * k, cx + 0.50f * k, cy - 0.40f * k, cx + 0.50f * k, cy - 0.20f * k);
+	nvgBezierTo(vg, cx + 0.50f * k, cy + 0.15f * k, cx, cy + 0.50f * k, cx, cy + 0.50f * k);
+	nvgClosePath(vg);
+}
+
+/** Adds a pair of lips (upper lip with a cupid's bow, fuller lower lip). */
+static void lipsSubpath(NVGcontext* vg, float cx, float cy, float k) {
+	nvgMoveTo(vg, cx - 0.50f * k, cy);
+	nvgBezierTo(vg, cx - 0.42f * k, cy - 0.20f * k, cx - 0.26f * k, cy - 0.28f * k, cx - 0.14f * k, cy - 0.16f * k);
+	nvgBezierTo(vg, cx - 0.06f * k, cy - 0.08f * k, cx + 0.06f * k, cy - 0.08f * k, cx + 0.14f * k, cy - 0.16f * k);
+	nvgBezierTo(vg, cx + 0.26f * k, cy - 0.28f * k, cx + 0.42f * k, cy - 0.20f * k, cx + 0.50f * k, cy);
+	nvgBezierTo(vg, cx + 0.44f * k, cy + 0.20f * k, cx + 0.26f * k, cy + 0.32f * k, cx, cy + 0.32f * k);
+	nvgBezierTo(vg, cx - 0.26f * k, cy + 0.32f * k, cx - 0.44f * k, cy + 0.20f * k, cx - 0.50f * k, cy);
+	nvgClosePath(vg);
+}
+
+/** Black or white, whichever reads on top of `c`. */
+static NVGcolor contrastColour(NVGcolor c) {
+	float lum = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+	return (lum > 0.55f) ? nvgRGB(0x00, 0x00, 0x00) : nvgRGB(0xff, 0xff, 0xff);
+}
+
+
+/* ----------------------------------------------------------------- module */
+
+struct SqueegeeBackground : Module {
+	int bgId = SWATCH_BLACK;
+	int fgId = SWATCH_WHITE;
+	int patternId = PATTERN_SOLID;
+	int spacing = 24;
+	/** Pattern size in px: dot radius scale, glyph size, line width… */
+	int size = 2;
+	int modeId = MODE_FULL_BLEED;
+	bool active = true;
+	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
+	std::string svgPath;
+
+	SqueegeeBackground() {
+		config(0, 0, 0, 0);
+	}
+
+	NVGcolor bgColor() const {
+		return swatchColor(bgId);
+	}
+
+	NVGcolor patternColor() const {
+		return swatchColor(fgId);
+	}
+
+	static int spacingToIndex(int v) {
+		int best = 0;
+		for (int i = 1; i < NUM_SPACINGS; i++) {
+			if (std::abs(SPACINGS[i] - v) < std::abs(SPACINGS[best] - v))
+				best = i;
+		}
+		return best;
+	}
+
+	static int sizeToIndex(int v) {
+		int best = 0;
+		for (int i = 1; i < NUM_SIZES; i++) {
+			if (std::abs(SIZES[i] - v) < std::abs(SIZES[best] - v))
+				best = i;
+		}
+		return best;
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
+		json_object_set_new(rootJ, "patternHex", json_string(hexString(fgId).c_str()));
+		json_object_set_new(rootJ, "pattern", json_integer(patternId));
+		json_object_set_new(rootJ, "spacing", json_integer(spacing));
+		json_object_set_new(rootJ, "size", json_integer(size));
+		json_object_set_new(rootJ, "mode", json_integer(modeId));
+		json_object_set_new(rootJ, "active", json_boolean(active));
+		json_object_set_new(rootJ, "svgPath", json_string(svgPath.c_str()));
+		return rootJ;
+	}
+
+	void dataFromJson(json_t* rootJ) override {
+		json_t* bgHexJ = json_object_get(rootJ, "bgHex");
+		if (bgHexJ)
+			bgId = findSwatch(parseHex(json_string_value(bgHexJ)));
+		json_t* fgHexJ = json_object_get(rootJ, "patternHex");
+		if (fgHexJ)
+			fgId = findSwatch(parseHex(json_string_value(fgHexJ)));
+
+		json_t* patternJ = json_object_get(rootJ, "pattern");
+		if (patternJ)
+			patternId = clampInt((int) json_integer_value(patternJ), 0, 21);
+		json_t* spacingJ = json_object_get(rootJ, "spacing");
+		if (spacingJ)
+			spacing = clampInt((int) json_integer_value(spacingJ), 4, 1024);
+		json_t* sizeJ = json_object_get(rootJ, "size");
+		if (sizeJ) {
+			size = clampInt((int) json_integer_value(sizeJ), 1, 512);
+		}
+		else {
+			// The first release called it "weight".
+			json_t* weightJ = json_object_get(rootJ, "weight");
+			if (weightJ)
+				size = clampInt((int) json_integer_value(weightJ), 1, 128);
+		}
+		json_t* modeJ = json_object_get(rootJ, "mode");
+		if (modeJ)
+			modeId = clampInt((int) json_integer_value(modeJ), 0, 1);
+		json_t* activeJ = json_object_get(rootJ, "active");
+		if (activeJ)
+			active = json_boolean_value(activeJ);
+		json_t* svgPathJ = json_object_get(rootJ, "svgPath");
+		if (svgPathJ && json_is_string(svgPathJ))
+			svgPath = json_string_value(svgPathJ);
+	}
+};
+
+
+/* --------------------------------------------------------------- patterns */
+
+/** Polka dots, hearts and lips share a staggered lattice. */
+static void drawStaggered(NVGcontext* vg, int kind, float x, float y, float w, float h,
+		float s, float glyph, NVGcolor col) {
+	nvgBeginPath(vg);
+	float py0 = std::floor(y / s) * s;
+	float px0 = std::floor(x / s) * s;
+	for (float py = py0; py < y + h + s; py += s) {
+		// Parity from the absolute row index, so the stagger does not flip
+		// when the clip box moves while scrolling.
+		int rowIndex = (int) std::lround(py / s);
+		float shift = (rowIndex & 1) ? s * 0.5f : 0.f;
+		for (float px = px0 - shift; px < x + w + s; px += s) {
+			float cx = px + s * 0.5f;
+			float cy = py + s * 0.5f;
+			if (kind == PATTERN_POLKA)
+				circleSubpath(vg, cx, cy, glyph);
+			else if (kind == PATTERN_HEARTS)
+				heartSubpath(vg, cx, cy, glyph * 2.f);
+			else
+				lipsSubpath(vg, cx, cy, glyph * 2.f);
+		}
+	}
+	nvgFillColor(vg, col);
+	nvgFill(vg);
+}
+
+/** Starfield: one jittered star per cell, a few of them with a sparkle cross. */
+static void drawStars(NVGcontext* vg, float x, float y, float w, float h,
+		float s, float size, NVGcolor col) {
+	int i0 = (int) std::floor(x / s) - 1;
+	int i1 = (int) std::floor((x + w) / s) + 1;
+	int j0 = (int) std::floor(y / s) - 1;
+	int j1 = (int) std::floor((y + h) / s) + 1;
+
+	nvgBeginPath(vg);
+	for (int j = j0; j <= j1; j++) {
+		for (int i = i0; i <= i1; i++) {
+			float hx = hash01(i, j, 11);
+			float hy = hash01(i, j, 23);
+			float hs = hash01(i, j, 37);
+			if (hs < 0.12f)
+				continue; // empty cell, keeps the sky irregular
+
+			float cx = (i + 0.15f + 0.7f * hx) * s;
+			float cy = (j + 0.15f + 0.7f * hy) * s;
+			// Mostly small stars, a few big ones.
+			float r = size * (0.18f + 1.1f * hs * hs * hs);
+			r = std::min(r, s * 0.45f);
+			circleSubpath(vg, cx, cy, std::max(r, 0.4f));
+
+			if (r > size * 0.75f) {
+				// Four-point sparkle.
+				float arm = r * 3.2f;
+				float t = std::max(0.6f, r * 0.22f);
+				nvgRect(vg, cx - arm, cy - t * 0.5f, arm * 2.f, t);
+				nvgRect(vg, cx - t * 0.5f, cy - arm, t, arm * 2.f);
+			}
+		}
+	}
+	nvgFillColor(vg, col);
+	nvgFill(vg);
+}
+
+/* ------------------------------------------------ custom user SVG symbol */
+
+/** Parsed user symbol, cached per path and re-parsed when the file changes. */
+struct CustomSymbol {
+	NSVGimage* image = NULL;
+	float bounds[4] = {0.f, 0.f, 0.f, 0.f};   // minX, minY, maxX, maxY
+	time_t mtime = 0;
+};
+
+static std::map<std::string, CustomSymbol> customSymbols;
+
+static CustomSymbol* loadCustomSymbol(const std::string& path) {
+	if (path.empty())
+		return NULL;
+	struct stat st;
+	if (stat(path.c_str(), &st) != 0)
+		return NULL;
+
+	CustomSymbol& cs = customSymbols[path];
+	if (cs.image && cs.mtime == st.st_mtime)
+		return &cs;
+
+	if (cs.image) {
+		nsvgDelete(cs.image);
+		cs.image = NULL;
+	}
+	cs.image = nsvgParseFromFile(path.c_str(), "px", 96.f);
+	cs.mtime = st.st_mtime;
+	if (!cs.image)
+		return NULL;
+
+	// Tight bounds of the artwork, so symbols with padding still fill their glyph box.
+	float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
+	for (NSVGshape* shape = cs.image->shapes; shape; shape = shape->next) {
+		for (NSVGpath* path2 = shape->paths; path2; path2 = path2->next) {
+			for (int i = 0; i < path2->npts; i++) {
+				minX = std::min(minX, path2->pts[i * 2]);
+				minY = std::min(minY, path2->pts[i * 2 + 1]);
+				maxX = std::max(maxX, path2->pts[i * 2]);
+				maxY = std::max(maxY, path2->pts[i * 2 + 1]);
+			}
+		}
+	}
+	if (!(maxX > minX) || !(maxY > minY))
+		return NULL;
+	cs.bounds[0] = minX;
+	cs.bounds[1] = minY;
+	cs.bounds[2] = maxX;
+	cs.bounds[3] = maxY;
+	return &cs;
+}
+
+/** Draws the user's SVG as a staggered lattice of glyphs, `size` px across. */
+static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
+		float x, float y, float w, float h, float s, float size, NVGcolor col) {
+	CustomSymbol* cs = loadCustomSymbol(path);
+	if (!cs)
+		return;
+
+	float bw = cs->bounds[2] - cs->bounds[0];
+	float bh = cs->bounds[3] - cs->bounds[1];
+	float scale = std::max(size, 2.f) / std::max(bw, bh);
+	float gw = bw * scale;
+	float gh = bh * scale;
+	float ox = cs->bounds[0];
+	float oy = cs->bounds[1];
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+	nvgBeginPath(vg);
+	float y0 = std::floor(y / s) * s;
+	for (float py = y0 - s; py < y + h; py += s) {
+		int row = (int) std::lround(py / s);
+		float shift = (row & 1) ? s * 0.5f : 0.f;
+		float pxStart = std::floor((x - shift) / s) * s + shift - s;
+		for (float px = pxStart; px < x + w; px += s) {
+			float gx = px + (s - gw) * 0.5f;
+			float gy = py + (s - gh) * 0.5f;
+			for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
+				if (!(shape->flags & NSVG_FLAGS_VISIBLE))
+					continue;
+				for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
+					const float* pts = sp->pts;
+					nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
+					for (int i = 1; i + 2 < sp->npts; i += 3) {
+						const float* c = &pts[i * 2];
+						nvgBezierTo(vg,
+							gx + (c[0] - ox) * scale, gy + (c[1] - oy) * scale,
+							gx + (c[2] - ox) * scale, gy + (c[3] - oy) * scale,
+							gx + (c[4] - ox) * scale, gy + (c[5] - oy) * scale);
+					}
+					nvgClosePath(vg);
+				}
+			}
+		}
+	}
+	nvgFillColor(vg, col);
+	nvgFill(vg);
+	nvgRestore(vg);
+}
+
+/** Draws a shipped PNG (white on transparent), tinted live. */
+static void drawRasterPattern(NVGcontext* vg, const RasterPattern& def,
+		float x, float y, float w, float h, float s, float size, NVGcolor col) {
+	std::shared_ptr<Image> image = APP->window->loadImage(asset::plugin(pluginInstance, def.path));
+	if (!image)
+		return;
+
+	int iw = 1, ih = 1;
+	nvgImageSize(vg, image->handle, &iw, &ih);
+	float ar = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
+
+	float cellW, cellH, drawW, drawH;
+	if (def.motif) {
+		// A single glyph: `size` is its width in pixels (linear), `spacing` is the pitch.
+		cellW = cellH = s;
+		float box = std::max(size, 2.f);
+		if (ar >= 1.f) {
+			drawH = box;
+			drawW = box / ar;
+		}
+		else {
+			drawW = box;
+			drawH = box * ar;
+		}
+	}
+	else {
+		// Seamless tile: one image per cell, aspect taken from the file itself.
+		cellW = s;
+		cellH = s * ar;
+		drawW = cellW;
+		drawH = cellH;
+	}
+
+	// Anchor to the rack origin so the pattern does not swim while scrolling.
+	float y0 = std::floor(y / cellH) * cellH;
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+	nvgGlobalTint(vg, col);
+	for (float py = y0 - cellH; py < y + h; py += cellH) {
+		// Staggered lattice: every other row is offset by half a cell.
+		int row = (int) std::lround(py / cellH);
+		float shift = (def.stagger && (row & 1)) ? cellW * 0.5f : 0.f;
+		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
+		for (float px = pxStart; px < x + w; px += cellW) {
+			float dx = px + (cellW - drawW) * 0.5f;
+			float dy = py + (cellH - drawH) * 0.5f;
+			nvgBeginPath(vg);
+			nvgRect(vg, dx, dy, drawW, drawH);
+			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, image->handle, 1.f));
+			nvgFill(vg);
+		}
+	}
+	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
+	nvgRestore(vg);
+}
+
+/** Fills `rect` with the background colour plus the chosen pattern. */
+static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
+		float x, float y, float w, float h) {
+	if (w <= 0.f || h <= 0.f)
+		return;
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+
+	nvgBeginPath(vg);
+	nvgRect(vg, x, y, w, h);
+	nvgFillColor(vg, m->bgColor());
+	nvgFill(vg);
+
+	float s = std::max((float) m->spacing, 4.f);
+	float size = std::max((float) m->size, 0.5f);
+	NVGcolor pc = m->patternColor();
+
+	if (m->patternId == PATTERN_CUSTOM) {
+		drawCustomSymbol(vg, m->svgPath, x, y, w, h, s, size, pc);
+		nvgRestore(vg);
+		return;
+	}
+
+	if (const RasterPattern* raster = rasterPattern(m->patternId)) {
+		drawRasterPattern(vg, *raster, x, y, w, h, s, size, pc);
+		nvgRestore(vg);
+		return;
+	}
+
+	switch (m->patternId) {
+		case PATTERN_POLKA: {
+			float r = std::min(size * 0.9f + 1.f, s * 0.46f);
+			drawStaggered(vg, m->patternId, x, y, w, h, s, r, pc);
+			break;
+		}
+		case PATTERN_HEARTS:
+		case PATTERN_LIPS: {
+			// Glyphs need to start big enough to read, then grow with the size.
+			float half = std::min(s * 0.46f, 2.f + size * 1.5f);
+			drawStaggered(vg, m->patternId, x, y, w, h, s, half, pc);
+			break;
+		}
+		case PATTERN_STARS:
+			drawStars(vg, x, y, w, h, s, size, pc);
+			break;
+		case PATTERN_STRIPES: {
+			float py0 = std::floor(y / s) * s;
+			nvgBeginPath(vg);
+			for (float py = py0; py < y + h + size; py += s)
+				nvgRect(vg, x, py, w, size);
+			nvgFillColor(vg, pc);
+			nvgFill(vg);
+			break;
+		}
+		case PATTERN_GRID: {
+			float px0 = std::floor(x / s) * s;
+			float py0 = std::floor(y / s) * s;
+			nvgBeginPath(vg);
+			for (float py = py0; py < y + h; py += s) {
+				nvgMoveTo(vg, x, py);
+				nvgLineTo(vg, x + w, py);
+			}
+			for (float px = px0; px < x + w; px += s) {
+				nvgMoveTo(vg, px, y);
+				nvgLineTo(vg, px, y + h);
+			}
+			nvgStrokeColor(vg, pc);
+			nvgStrokeWidth(vg, size);
+			nvgStroke(vg);
+			break;
+		}
+		default:
+			break;
+	}
+
+	nvgRestore(vg);
+}
+
+
+/* -------------------------------------------------------- rack painter --
+ * A huge child of RackWidget inserted below the module container: drawn over
+ * Rack's rail background, under every module, plug and cable.
+ */
+
+struct SqueegeeBackgroundWidget;
+
+struct RackBackgroundPainter : widget::Widget {
+	SqueegeeBackground* module = nullptr;
+	/** The module widget that owns us; it is told if the rack deletes us first. */
+	SqueegeeBackgroundWidget* owner = nullptr;
+
+	~RackBackgroundPainter() override;
+
+	void draw(const DrawArgs& args) override {
+		if (!module || !module->active)
+			return;
+
+		const math::Rect& c = args.clipBox;
+		if (c.size.x <= 0.f || c.size.y <= 0.f)
+			return;
+
+		if (module->modeId == MODE_FULL_BLEED) {
+			drawBackgroundArea(args.vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y);
+			return;
+		}
+
+		// Interior: keep Rack's rails, paint only the space between them.
+		float rowH = (float) RACK_GRID_HEIGHT;
+		int r0 = (int) std::floor(c.pos.y / rowH);
+		int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH);
+		for (int r = r0; r <= r1; r++) {
+			float top = (float) r * rowH + RAIL_TOP;
+			float bottom = (float) (r + 1) * rowH - RAIL_BOTTOM;
+			float y0 = std::max(c.pos.y, top);
+			float y1 = std::min(c.pos.y + c.size.y, bottom);
+			if (y1 <= y0)
+				continue;
+			drawBackgroundArea(args.vg, module, c.pos.x, y0, c.size.x, y1 - y0);
+		}
+	}
+};
+
+
+/* ---------------------------------------------------------------- widget */
+
+struct SqueegeeBackgroundWidget : ModuleWidget {
+	RackBackgroundPainter* painter = nullptr;
+
+	SqueegeeBackgroundWidget(SqueegeeBackground* module) {
+		setModule(module);
+		box.size = Vec(BG_DEFAULT_HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
+	}
+
+	~SqueegeeBackgroundWidget() override {
+		detach();
+	}
+
+	/** True when this widget is really inside the rack (not the browser). */
+	bool inRack() const {
+		app::RackWidget* rack = (APP->scene ? APP->scene->rack : NULL);
+		return rack && parent == rack->getModuleContainer();
+	}
+
+	void attach() {
+		app::RackWidget* rack = (APP->scene ? APP->scene->rack : NULL);
+		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+		if (!rack || !m || painter)
+			return;
+
+		painter = new RackBackgroundPainter;
+		painter->module = m;
+		painter->owner = this;
+		// A huge box, so the clip box passed to draw() is the visible rack area.
+		painter->box.pos = Vec(-BG_EXTENT * 0.5f, -BG_EXTENT * 0.5f);
+		painter->box.size = Vec(BG_EXTENT, BG_EXTENT);
+		rack->addChildBelow(painter, rack->getModuleContainer());
+	}
+
+	void detach() {
+		if (!painter)
+			return;
+		painter->owner = nullptr;
+		if (painter->parent) {
+			painter->parent->removeChild(painter);
+			delete painter;
+		}
+		// If it had no parent any more, the rack already deleted it.
+		painter = nullptr;
+	}
+
+	void step() override {
+		bool shouldPaint = inRack();
+		if (shouldPaint && !painter)
+			attach();
+		else if (!shouldPaint && painter)
+			detach();
+		ModuleWidget::step();
+	}
+
+	void draw(const DrawArgs& args) override {
+		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+
+		if (m) {
+			// The panel is a 1:1 preview of what the module does to the rack.
+			drawBackgroundArea(args.vg, m, 0.f, 0.f, box.size.x, box.size.y);
+
+			NVGcolor line = contrastColour(m->bgColor());
+			line.a = 0.10f;
+			nvgBeginPath(args.vg);
+			nvgRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f);
+			nvgStrokeColor(args.vg, line);
+			nvgStrokeWidth(args.vg, 1.f);
+			nvgStroke(args.vg);
+
+			NVGcolor logo = contrastColour(m->bgColor());
+			logo.a = 0.35f;
+			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 8.f, 16.f, logo);
+		}
+		else {
+			nvgBeginPath(args.vg);
+			nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
+			nvgFillColor(args.vg, swatchColor(SWATCH_BLACK));
+			nvgFill(args.vg);
+		}
+
+		ModuleWidget::draw(args);
+	}
+
+	void appendContextMenu(ui::Menu* menu) override {
+		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+		if (!m)
+			return;
+
+		menu->addChild(new ui::MenuSeparator);
+
+		// Background colour
+		menu->addChild(createSubmenuItem("Background", swatchName(m->bgId), [=](ui::Menu* menu) {
+			for (int i = 0; i < NUM_SWATCHES; i++) {
+				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
+					[=]() { return m->bgId == i; },
+					[=]() { m->bgId = i; }
+				);
+				item->color = swatchColor(i);
+				menu->addChild(item);
+			}
+		}));
+
+		// Pattern
+		menu->addChild(createIndexSubmenuItem(
+			"Pattern",
+			{"Solid", "Polka dots", "Stripes", "Grid", "Hearts", "Lips", "Starfield",
+				"Brutalist", "Houndstooth", "F-hole", "Circles", "Maze",
+				"Mushroom", "Star", "Tree", "Umbrella", "Cloud", "Lightning",
+				"Globe", "Recycle", "Radioactive", "Custom symbol"},
+			[=]() { return (size_t) m->patternId; },
+			[=](size_t i) { m->patternId = (int) i; }
+		));
+
+		// Pattern colour
+		menu->addChild(createSubmenuItem("Pattern colour", swatchName(m->fgId), [=](ui::Menu* menu) {
+			for (int i = 0; i < NUM_SWATCHES; i++) {
+				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
+					[=]() { return m->fgId == i; },
+					[=]() { m->fgId = i; }
+				);
+				item->color = swatchColor(i);
+				menu->addChild(item);
+			}
+		}));
+
+		// Lattice spacing
+		std::vector<std::string> spacingLabels;
+		for (int i = 0; i < NUM_SPACINGS; i++)
+			spacingLabels.push_back(string::f("%d px", SPACINGS[i]));
+		menu->addChild(createIndexSubmenuItem(
+			"Spacing",
+			spacingLabels,
+			[=]() { return (size_t) SqueegeeBackground::spacingToIndex(m->spacing); },
+			[=](size_t i) { m->spacing = SPACINGS[i]; }
+		));
+
+		// Pattern size
+		std::vector<std::string> sizeLabels;
+		for (int i = 0; i < NUM_SIZES; i++)
+			sizeLabels.push_back(string::f("%d px", SIZES[i]));
+		menu->addChild(createIndexSubmenuItem(
+			"Pattern size",
+			sizeLabels,
+			[=]() { return (size_t) SqueegeeBackground::sizeToIndex(m->size); },
+			[=](size_t i) { m->size = SIZES[i]; }
+		));
+
+		// Mode
+		menu->addChild(createIndexSubmenuItem(
+			"Mode",
+			{"Full bleed", "Interior (keep rails)"},
+			[=]() { return (size_t) m->modeId; },
+			[=](size_t i) { m->modeId = (int) i; }
+		));
+
+		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuItem("Reset to defaults", "black, solid", [=]() {
+			m->bgId = SWATCH_BLACK;
+			m->fgId = SWATCH_WHITE;
+			m->patternId = PATTERN_SOLID;
+			m->spacing = 24;
+			m->size = 2;
+			m->modeId = MODE_FULL_BLEED;
+			m->active = true;
+		}));
+
+		// Custom symbol (own section at the bottom)
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createMenuItem("Load symbol SVG...", m->svgPath.empty() ? "" : fileLabel(m->svgPath), [=]() {
+			osdialog_filters* filters = osdialog_filters_parse("SVG:svg");
+			char* picked = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
+			osdialog_filters_free(filters);
+			if (picked) {
+				m->svgPath = picked;
+				m->patternId = PATTERN_CUSTOM;
+				free(picked);
+			}
+		}));
+		menu->addChild(createMenuItem("Clear symbol", m->svgPath.empty() ? "none" : "", [=]() {
+			m->svgPath.clear();
+			if (m->patternId == PATTERN_CUSTOM)
+				m->patternId = PATTERN_SOLID;
+		}));
+	}
+};
+
+
+RackBackgroundPainter::~RackBackgroundPainter() {
+	// If the rack outlives the module widget, the widget must forget us.
+	if (owner)
+		owner->painter = nullptr;
+}
+
+
+} // namespace squeegee
+
+
+Model* modelSqueegeeBackground = createModel<squeegee::SqueegeeBackground, squeegee::SqueegeeBackgroundWidget>("SqueegeeBackground");
