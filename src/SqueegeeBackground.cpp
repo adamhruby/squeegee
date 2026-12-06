@@ -236,6 +236,8 @@ struct SqueegeeBackground : Module {
 	bool paintCached = false;
 	/** How many times the pattern texture was rebuilt, for diagnostics. */
 	int cacheRenders = 0;
+	/** Paints the skipped rail bands in magenta so they can be measured. */
+	bool debugBands = false;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
@@ -1144,6 +1146,27 @@ struct RackBackgroundPainter : widget::Widget {
 		if (!drawn)
 			drawAreas(args.vg, c, false);   // background already filled above
 
+		if (module->debugBands) {
+			// The bands the module refuses to paint, in magenta: they must sit
+			// exactly on Rack's rails.
+			nvgSave(args.vg);
+			nvgBeginPath(args.vg);
+			float rowH = (float) RACK_GRID_HEIGHT;
+			int r0 = (int) std::floor(c.pos.y / rowH) - 1;
+			int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH) + 1;
+			for (int r = r0; r <= r1; r++) {
+				float y0 = (float) r * rowH - RAIL_TOP;
+				float y1 = (float) r * rowH + RAIL_BOTTOM;
+				float cy0 = std::max(c.pos.y, y0);
+				float cy1 = std::min(c.pos.y + c.size.y, y1);
+				if (cy1 > cy0)
+					nvgRect(args.vg, c.pos.x, cy0, c.size.x, cy1 - cy0);
+			}
+			nvgFillColor(args.vg, nvgRGBAf(1.f, 0.f, 1.f, 0.45f));
+			nvgFill(args.vg);
+			nvgRestore(args.vg);
+		}
+
 		float ms = (float) ((system::getTime() - t0) * 1000.0);
 		module->paintMs = module->paintMs * 0.9f + ms * 0.1f;
 		module->paintCached = drawn;
@@ -1366,6 +1389,8 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+		menu->addChild(createCheckMenuItem("Show rail bands (debug)", "",
+			[=]() { return m->debugBands; }, [=]() { m->debugBands = !m->debugBands; }));
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
 		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
