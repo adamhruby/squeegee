@@ -1182,6 +1182,13 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
+/** Rack's stock LED, minus its tooltip (which always appends " light"). */
+struct PanelLed : componentlibrary::MediumSimpleLight<componentlibrary::WhiteLight> {
+	void onHover(const HoverEvent& e) override {
+		// Leave hovering to the button underneath.
+	}
+};
+
 struct SqueegeeBackgroundWidget : ModuleWidget {
 	RackBackgroundPainter* painter = nullptr;
 
@@ -1209,8 +1216,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		// On/off: stock VCV latching button with a stock light on top of it.
 		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
 		addParam(createParamCentered<componentlibrary::VCVLatch>(buttonPos, module, ACTIVE_PARAM));
-		addChild(createLightCentered<componentlibrary::MediumSimpleLight<componentlibrary::WhiteLight>>(
-			buttonPos, module, ACTIVE_LIGHT));
+		addChild(createLightCentered<PanelLed>(buttonPos, module, ACTIVE_LIGHT));
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -1300,18 +1306,18 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 					NVGcolor txt = contrastColour(m->bgColor());
 					txt.a = 0.45f;
 					nvgFontFaceId(args.vg, font->handle);
-					nvgFontSize(args.vg, 7.f);
+					nvgFontSize(args.vg, 8.f);
 					nvgTextLetterSpacing(args.vg, 0.3f);
 					nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 					nvgFillColor(args.vg, txt);
 					for (int i = 0; i < 4; i++) {
-						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 16.f;
+						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 17.f;
 						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
 					}
 					nvgText(args.vg, box.size.x * 0.5f,
 						// 2 px lower than the knob labels: the button's visible cap is
 						// smaller than its box, so an equal gap reads as a wider one.
-						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 14.f, "ACTIVE", NULL);
+						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 15.f, "ACTIVE", NULL);
 					nvgTextLetterSpacing(args.vg, 0.f);
 				}
 			}
