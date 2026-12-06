@@ -262,7 +262,9 @@ struct SqueegeeBackground : Module {
 		configParam(SPACING_PARAM, SPACING_LO, SPACING_HI, spacing, "Pattern spacing", " px");
 		configParam<SwatchQuantity>(BG_PARAM, 0, NUM_SWATCHES - 1, bgId, "Background colour");
 		configParam<SwatchQuantity>(FG_PARAM, 0, NUM_SWATCHES - 1, fgId, "Pattern colour");
-		configButton(ACTIVE_PARAM, "On / off");
+		// A latching two-state button: the param itself is the on/off state, so it
+		// is saved with the patch and the panel button needs no edge detection.
+		configSwitch(ACTIVE_PARAM, 0.f, 1.f, 1.f, "On / off", {"Off", "On"});
 		configLight(ACTIVE_LIGHT, "On");
 
 		configInput(SIZE_INPUT, "Size CV");
@@ -304,6 +306,7 @@ struct SqueegeeBackground : Module {
 
 	void process(const ProcessArgs& args) override {
 		sync();
+		active = params[ACTIVE_PARAM].getValue() > 0.5f;
 		lights[ACTIVE_LIGHT].setBrightness(active ? 1.f : 0.f);
 	}
 
@@ -1170,81 +1173,13 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
-/**
-	PB61303 push button drawn at a size that fits a 4 HP panel. The stock
-	component is 28 px and has no press feedback at this scale, so it is drawn
-	from its SVG with the transform scaled and the cap dimmed while held.
-	*/
-struct LitPushButton : app::ParamWidget {
-	std::shared_ptr<window::Svg> cap;
-
-	LitPushButton() {
-		cap = window::Svg::load(asset::system("res/ComponentLibrary/PB61303.svg"));
-		box.size = Vec(16.f, 16.f);
-	}
-
-	void draw(const DrawArgs& args) override {
-		if (!cap)
-			return;
-		engine::ParamQuantity* pq = getParamQuantity();
-		bool pressed = pq && pq->getValue() > 0.5f;
-		bool hovered = (APP->event && APP->event->hoveredWidget == this);
-
-		Vec svgSize = cap->getSize();
-		if (svgSize.x <= 0.f || svgSize.y <= 0.f)
-			return;
-		float k = box.size.x / svgSize.x;
-
-		nvgSave(args.vg);
-		// Scale about the centre, and shrink a touch while held.
-		float kk = pressed ? k * 0.94f : k;
-		nvgTranslate(args.vg, box.size.x * 0.5f, box.size.y * 0.5f);
-		nvgScale(args.vg, kk, kk);
-		nvgTranslate(args.vg, -svgSize.x * 0.5f, -svgSize.y * 0.5f);
-		window::svgDraw(args.vg, cap->handle);
-
-		if (pressed) {
-			nvgBeginPath(args.vg);
-			nvgCircle(args.vg, svgSize.x * 0.5f, svgSize.y * 0.5f, svgSize.x * 0.40f);
-			nvgFillColor(args.vg, nvgRGBAf(0.f, 0.f, 0.f, 0.38f));
-			nvgFill(args.vg);
-		}
-		nvgRestore(args.vg);
-
-		if (hovered) {
-			nvgBeginPath(args.vg);
-			nvgCircle(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, box.size.x * 0.5f - 0.5f);
-			nvgStrokeWidth(args.vg, 1.f);
-			nvgStrokeColor(args.vg, nvgRGBAf(1.f, 1.f, 1.f, 0.22f));
-			nvgStroke(args.vg);
-		}
-	}
-};
-
-/**
-	The standard PB61303 illuminated button light, but tinted with the module's
-	pattern colour instead of the fixed white the component ships with.
-	*/
-struct ActiveLightWidget : app::ModuleLightWidget {
-	SqueegeeBackground* bgModule = nullptr;
-
-	ActiveLightWidget() {
-		addBaseColor(nvgRGBf(1.f, 1.f, 1.f));
-		bgColor = color::BLACK_TRANSPARENT;
-		borderColor = color::BLACK_TRANSPARENT;
-		box.size = Vec(9.f, 9.f);
-	}
-
-	void step() override {
-		if (bgModule && !baseColors.empty())
-			baseColors[0] = bgModule->patternColor();
-		ModuleLightWidget::step();
-	}
-};
+/** The exact type VCV Fundamental uses for its panel buttons. */
+using LitLatch = componentlibrary::VCVLightLatch<componentlibrary::MediumSimpleLight<componentlibrary::WhiteLight>>;
 
 struct SqueegeeBackgroundWidget : ModuleWidget {
 	RackBackgroundPainter* painter = nullptr;
-	bool panelButtonDown = false;
+	/** The light inside the stock button, tinted with the pattern colour. */
+	app::ModuleLightWidget* activeLight = nullptr;
 
 	SqueegeeBackgroundWidget(SqueegeeBackground* module) {
 		setModule(module);
@@ -1267,17 +1202,13 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
-		// On/off: PB61303 drawn at 16 px (the stock component is 28 px), with the
-		// LED inside following the pattern colour.
+		// On/off button, exactly as VCV Fundamental builds it (WTLFO.cpp): the
+		// stock latching button with its own light, no hand-drawn parts.
 		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
-		addParam(createParamCentered<LitPushButton>(buttonPos, module, ACTIVE_PARAM));
-		ActiveLightWidget* light = new ActiveLightWidget;
-		light->module = module;
-		light->firstLightId = ACTIVE_LIGHT;
-		light->bgModule = module;
-		light->box.size = Vec(9.f, 9.f);
-		light->box.pos = buttonPos.minus(light->box.size.div(2.f));
-		addChild(light);
+		LitLatch* button = createLightParamCentered<LitLatch>(buttonPos, module,
+			ACTIVE_PARAM, ACTIVE_LIGHT);
+		activeLight = button->getLight();
+		addParam(button);
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -1328,14 +1259,10 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		if (painter)
 			painter->place();
 
-		// Momentary panel button: a press flips the module on or off.
+		// The stock light ships white; give it the module's pattern colour.
 		SqueegeeBackground* m = getModule<SqueegeeBackground>();
-		if (m) {
-			bool down = m->params[ACTIVE_PARAM].getValue() > 0.5f;
-			if (down && !panelButtonDown)
-				m->active = !m->active;
-			panelButtonDown = down;
-		}
+		if (m && activeLight && !activeLight->baseColors.empty())
+			activeLight->baseColors[0] = m->patternColor();
 		ModuleWidget::step();
 	}
 
@@ -1384,7 +1311,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
 					}
 					nvgText(args.vg, box.size.x * 0.5f,
-						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 24.f, "ACTIVE", NULL);
+						// 2 px lower than the knob labels: the button's visible cap is
+						// smaller than its box, so an equal gap reads as a wider one.
+						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 14.f, "ACTIVE", NULL);
 					nvgTextLetterSpacing(args.vg, 0.f);
 				}
 			}
@@ -1406,7 +1335,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			return;
 
 		// Off switch first, on its own, then everything else.
-		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+		menu->addChild(createCheckMenuItem("Active", "",
+			[=]() { return m->params[ACTIVE_PARAM].getValue() > 0.5f; },
+			[=]() { m->params[ACTIVE_PARAM].setValue(m->params[ACTIVE_PARAM].getValue() > 0.5f ? 0.f : 1.f); }));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
