@@ -35,6 +35,10 @@ namespace squeegee {
 
 
 static const int BG_DEFAULT_HP = 4;
+/** Panel layout: four knob/jack pairs, then the on/off button under them. */
+static const float BG_KNOB_Y = 52.f;
+static const float BG_STEP_Y = 72.f;
+static const float BG_JACK_DY = 34.f;
 // Rack's res/ComponentLibrary/Rail.svg tiles 304x380: the metal rail with
 // screws is the first and last ~15 px. Keep exactly those, paint everything
 // else (including the shadow band under the top rail).
@@ -195,6 +199,8 @@ enum ParamId {
 	SPACING_PARAM,
 	BG_PARAM,
 	FG_PARAM,
+	/** Momentary panel button; the widget turns a press into a toggle of `active`. */
+	ACTIVE_PARAM,
 	NUM_PARAMS
 };
 
@@ -247,6 +253,7 @@ struct SqueegeeBackground : Module {
 		configParam(SPACING_PARAM, SPACING_LO, SPACING_HI, spacing, "Pattern spacing", " px");
 		configParam<SwatchQuantity>(BG_PARAM, 0, NUM_SWATCHES - 1, bgId, "Background colour");
 		configParam<SwatchQuantity>(FG_PARAM, 0, NUM_SWATCHES - 1, fgId, "Pattern colour");
+		configButton(ACTIVE_PARAM, "On / off");
 
 		configInput(SIZE_INPUT, "Size CV");
 		configInput(SPACING_INPUT, "Pattern spacing CV");
@@ -1152,78 +1159,80 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
-/** Panel button that switches the whole backdrop on and off, tinted with the pattern colour. */
-struct ActiveToggleButton : widget::OpaqueWidget {
+/** The LED inside the panel button; its colour follows the pattern colour. */
+struct ActiveLed : widget::Widget {
 	SqueegeeBackground* module = nullptr;
 
 	void draw(const DrawArgs& args) override {
 		if (!module)
 			return;
-		NVGcolor fg = module->patternColor();
+		NVGcolor c = module->patternColor();
 		bool on = module->active;
+		float r = std::min(box.size.x, box.size.y) * 0.5f;
+		float cx = box.size.x * 0.5f;
+		float cy = box.size.y * 0.5f;
 
 		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 3.f);
-		nvgFillColor(args.vg, nvgRGBAf(fg.r, fg.g, fg.b, on ? 0.85f : 0.18f));
+		nvgCircle(args.vg, cx, cy, r);
+		nvgFillColor(args.vg, nvgRGBf(0.06f, 0.06f, 0.07f));
 		nvgFill(args.vg);
 
+		float ir = r * 0.80f;
 		nvgBeginPath(args.vg);
-		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
-		nvgStrokeWidth(args.vg, 1.f);
-		nvgStrokeColor(args.vg, nvgRGBAf(fg.r, fg.g, fg.b, on ? 1.f : 0.45f));
-		nvgStroke(args.vg);
-
-		// Text in whichever of black/white reads against the fill.
-		float luminance = 0.299f * fg.r + 0.587f * fg.g + 0.114f * fg.b;
-		NVGcolor text = (on && luminance > 0.5f) ? nvgRGBf(0.08f, 0.08f, 0.08f)
-			: nvgRGBf(0.92f, 0.92f, 0.92f);
-		nvgFontFaceId(args.vg, APP->window->uiFont->handle);
-		nvgFontSize(args.vg, 8.f);
-		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-		nvgFillColor(args.vg, text);
-		nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, on ? "ON" : "OFF", NULL);
-	}
-
-	void onButton(const ButtonEvent& e) override {
-		OpaqueWidget::onButton(e);
-		if (!module)
-			return;
-		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {
-			module->active = !module->active;
-			e.consume(this);
+		nvgCircle(args.vg, cx, cy, ir);
+		if (on) {
+			NVGpaint g = nvgRadialGradient(args.vg, cx - ir * 0.3f, cy - ir * 0.3f,
+				ir * 0.15f, ir * 1.05f,
+				nvgRGBAf(c.r, c.g, c.b, 1.f),
+				nvgRGBAf(c.r * 0.42f, c.g * 0.42f, c.b * 0.42f, 1.f));
+			nvgFillPaint(args.vg, g);
 		}
+		else {
+			nvgFillColor(args.vg, nvgRGBAf(c.r * 0.18f, c.g * 0.18f, c.b * 0.18f, 1.f));
+		}
+		nvgFill(args.vg);
+
+		// Specular highlight, so it reads as a dome rather than a dot.
+		nvgBeginPath(args.vg);
+		nvgEllipse(args.vg, cx - ir * 0.28f, cy - ir * 0.40f, ir * 0.42f, ir * 0.24f);
+		nvgFillColor(args.vg, nvgRGBAf(1.f, 1.f, 1.f, on ? 0.55f : 0.16f));
+		nvgFill(args.vg);
 	}
 };
 
 struct SqueegeeBackgroundWidget : ModuleWidget {
 	RackBackgroundPainter* painter = nullptr;
+	bool panelButtonDown = false;
 
 	SqueegeeBackgroundWidget(SqueegeeBackground* module) {
 		setModule(module);
 		box.size = Vec(BG_DEFAULT_HP * RACK_GRID_WIDTH, RACK_GRID_HEIGHT);
 
 		float cx = box.size.x * 0.5f;
-		const float knobY = 46.f;
-		const float stepY = 82.f;
+		const float knobY = BG_KNOB_Y;
+		const float stepY = BG_STEP_Y;
+		const float jackDy = BG_JACK_DY;
 
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 0.f), module, SIZE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 0.f + 34.f), module, SIZE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 0.f + jackDy), module, SIZE_INPUT));
 
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 1.f), module, SPACING_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 1.f + 34.f), module, SPACING_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 1.f + jackDy), module, SPACING_INPUT));
 
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 2.f), module, BG_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 2.f + 34.f), module, BG_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 2.f + jackDy), module, BG_INPUT));
 
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
-		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + 34.f), module, FG_INPUT));
+		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
-		// On/off button under the last control, in the pattern colour.
-		ActiveToggleButton* toggle = new ActiveToggleButton;
-		toggle->module = module;
-		toggle->box.size = Vec(box.size.x - 16.f, 14.f);
-		toggle->box.pos = Vec(8.f, knobY + stepY * 3.f + 34.f + 18.f);
-		addChild(toggle);
+		// On/off button: a metal bezel with an LED inside, in the pattern colour.
+		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 42.f);
+		addParam(createParamCentered<componentlibrary::LEDBezel>(buttonPos, module, ACTIVE_PARAM));
+		ActiveLed* led = new ActiveLed;
+		led->module = module;
+		led->box.size = Vec(17.545f, 17.545f);
+		led->box.pos = buttonPos.minus(led->box.size.div(2.f));
+		addChild(led);
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -1273,6 +1282,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		// has to move between "under the rails" and "over the rails" to match.
 		if (painter)
 			painter->place();
+
+		// Momentary panel button: a press flips the module on or off.
+		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+		if (m) {
+			bool down = m->params[ACTIVE_PARAM].getValue() > 0.5f;
+			if (down && !panelButtonDown)
+				m->active = !m->active;
+			panelButtonDown = down;
+		}
 		ModuleWidget::step();
 	}
 
@@ -1303,18 +1321,26 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			// Tiny section labels, so four identical knobs are not a guessing game.
 			{
 				static const char* LABELS[4] = {"SIZE", "SPACING", "BG", "FG"};
-				std::shared_ptr<Font> font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+				// Bold, and far enough above the knob that the two do not touch.
+				std::shared_ptr<Font> font = APP->window->loadFont(
+					asset::plugin(pluginInstance, "res/fonts/iAWriterDuoS-Bold.ttf"));
+				if (!font)
+					font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 				if (font) {
 					NVGcolor txt = contrastColour(m->bgColor());
 					txt.a = 0.45f;
 					nvgFontFaceId(args.vg, font->handle);
 					nvgFontSize(args.vg, 7.f);
+					nvgTextLetterSpacing(args.vg, 0.3f);
 					nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 					nvgFillColor(args.vg, txt);
 					for (int i = 0; i < 4; i++) {
-						float ly = 46.f + 82.f * (float) i - 13.f;
+						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 17.f;
 						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
 					}
+					nvgText(args.vg, box.size.x * 0.5f,
+						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 42.f - 21.f, "ACTIVE", NULL);
+					nvgTextLetterSpacing(args.vg, 0.f);
 				}
 			}
 
@@ -1322,7 +1348,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			sep.a = 0.08f;
 			nvgBeginPath(args.vg);
 			for (int i = 1; i < 4; i++) {
-				float y = 46.f + 82.f * (float) i - 21.f;
+				float y = BG_KNOB_Y + BG_STEP_Y * (float) i - 25.f;
 				nvgMoveTo(args.vg, 4.f, y);
 				nvgLineTo(args.vg, box.size.x - 4.f, y);
 			}

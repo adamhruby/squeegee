@@ -290,6 +290,12 @@ them — “iA Writer” is a reserved font name.
 
 The plugin source is **MIT** — see `LICENSE.txt`.
 
+### Ovládání na panelu
+
+Čtyři knob + CV jack dvojice (Size, Spacing, BG, FG) a pod nimi kulaté tlačítko
+s LED diodou: dioda svítí barvou Pattern colour, když je Backdrop zapnutý, a
+kliknutí ho vypne/zapne (totéž co `Active` v menu).
+
 ### Cache pozadí (experiment)
 
 V menu modulu je položka **Cache background (B+)**. Když je zapnutá, pattern se
