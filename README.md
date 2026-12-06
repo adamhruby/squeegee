@@ -19,11 +19,11 @@ Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop*
 | Width by dragging | the **right edge** of the panel, 1 HP steps, 1–64 HP (vertical) / 8–64 HP (horizontal); the left edge stays put |
 | Background | the whole Apple crayon palette, 48 colours in palette order (default **Eggplant**) |
 | Text colour | same palette (default **Strawberry**) |
-| Shipping defaults | **Mega 8 HP, 64 px, Bold**, vertical, aligned End, rotated 180°, text “Typo” |
+| Shipping defaults | **Mega 8 HP, 64 px, Bold**, vertical, baseline on the right, aligned to the bottom, text “Typo” |
 | Typeface | iA Writer Duo S Regular / Bold (SIL OFL 1.1, bundled) |
-| Orientation | Vertical (default, rotated 180°, aligned to the bottom) / Horizontal top / Horizontal mid / Horizontal bottom |
+| Orientation | Vertical (default, reads bottom to top, aligned to the bottom) / Horizontal top / Horizontal mid / Horizontal bottom |
 | Rotation | **Rotate 180 (vertical)** — baseline on the left instead of the right |
-| Alignment | Start / Centre / **End (default)** — along the reading direction |
+| Alignment | **Start (default)** / Centre / End — along the reading direction |
 | Size | 12, 16, 20, 24, 32, 40, 52, 64, 96, 112, 128, 160, 192, 224, 256 px |
 | Vertical mode | no side padding, no wrapping; the type shrinks when it does not fit; **Shift+Enter** adds a line while one still fits |
 | Horizontal mode | 16 px padding left, right and bottom (none on top), **automatic wrapping** (the real substring is measured, so a line can never overrun), **Enter inserts a line break**; the type shrinks only once the box is full, and then only to the largest size that fits |
