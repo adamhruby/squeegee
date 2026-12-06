@@ -2,7 +2,7 @@
 #
 # Build:
 #   make            # compile plugin.dylib
-#   make dist       # package dist/Squeegee-2.0.0-mac-arm64.vcvplugin
+#   make dist       # package dist/Squeegee-2.1.0-mac-arm64.vcvplugin
 #   make install    # copy the package into ~/Library/Application Support/Rack2/plugins-mac-arm64
 
 RACK_DIR ?= /Users/adamhruby/Code/VCV/Rack-SDK

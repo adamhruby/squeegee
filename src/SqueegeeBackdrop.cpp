@@ -12,6 +12,8 @@
 #include <nanosvg.h>
 #define NANOSVGRAST_IMPLEMENTATION
 #include <nanosvgrast.h>
+#include <nanovg_gl_utils.h>
+#include <stb_image.h>
 
 // Squeegee Background — repaints the whole rack background.
 //
@@ -78,7 +80,9 @@ enum PatternId {
 	PATTERN_STRIPES,
 	PATTERN_GRID,
 	PATTERN_HEARTS,
-	PATTERN_LIPS,
+	/** Retired: no longer offered or drawn. Kept so the ids after it, which
+	patches store as numbers, do not shift. Old patches load it as Hearts. */
+	PATTERN_LIPS_RETIRED,
 	PATTERN_STARS,
 	PATTERN_BRUTALIST,
 	PATTERN_HOUNDSTOOTH,
@@ -122,6 +126,44 @@ static const RasterPattern RASTER_PATTERNS[] = {
 	{"res/patterns/recycle.png", true, true},
 	{"res/patterns/radioactive.png", true, true},
 };
+
+/** The patterns offered in the menu, in menu order. */
+struct PatternEntry {
+	int id;
+	const char* name;
+};
+
+static const PatternEntry PATTERN_MENU[] = {
+	{PATTERN_SOLID, "Solid"},
+	{PATTERN_POLKA, "Polka dots"},
+	{PATTERN_STRIPES, "Stripes"},
+	{PATTERN_GRID, "Grid"},
+	{PATTERN_HEARTS, "Hearts"},
+	{PATTERN_STARS, "Starfield"},
+	{PATTERN_BRUTALIST, "Brutalist"},
+	{PATTERN_HOUNDSTOOTH, "Houndstooth"},
+	{PATTERN_FHOLE, "F-hole"},
+	{PATTERN_CIRCLES, "Circles"},
+	{PATTERN_MAZE, "Maze"},
+	{PATTERN_MUSHROOM, "Mushroom"},
+	{PATTERN_STAR, "Star"},
+	{PATTERN_TREE, "Tree"},
+	{PATTERN_UMBRELLA, "Umbrella"},
+	{PATTERN_CLOUD, "Cloud"},
+	{PATTERN_LIGHTNING, "Lightning"},
+	{PATTERN_GLOBE, "Globe"},
+	{PATTERN_RECYCLE, "Recycle"},
+	{PATTERN_RADIOACTIVE, "Radioactive"},
+	{PATTERN_CUSTOM, "Custom symbol"},
+};
+
+static const char* patternName(int id) {
+	for (const PatternEntry& p : PATTERN_MENU) {
+		if (p.id == id)
+			return p.name;
+	}
+	return "";
+}
 
 static const RasterPattern* rasterPattern(int patternId) {
 	int i = patternId - PATTERN_BRUTALIST;
@@ -177,17 +219,6 @@ static void heartSubpath(NVGcontext* vg, float cx, float cy, float k) {
 	nvgClosePath(vg);
 }
 
-/** Adds a pair of lips (upper lip with a cupid's bow, fuller lower lip). */
-static void lipsSubpath(NVGcontext* vg, float cx, float cy, float k) {
-	nvgMoveTo(vg, cx - 0.50f * k, cy);
-	nvgBezierTo(vg, cx - 0.42f * k, cy - 0.20f * k, cx - 0.26f * k, cy - 0.28f * k, cx - 0.14f * k, cy - 0.16f * k);
-	nvgBezierTo(vg, cx - 0.06f * k, cy - 0.08f * k, cx + 0.06f * k, cy - 0.08f * k, cx + 0.14f * k, cy - 0.16f * k);
-	nvgBezierTo(vg, cx + 0.26f * k, cy - 0.28f * k, cx + 0.42f * k, cy - 0.20f * k, cx + 0.50f * k, cy);
-	nvgBezierTo(vg, cx + 0.44f * k, cy + 0.20f * k, cx + 0.26f * k, cy + 0.32f * k, cx, cy + 0.32f * k);
-	nvgBezierTo(vg, cx - 0.26f * k, cy + 0.32f * k, cx - 0.44f * k, cy + 0.20f * k, cx - 0.50f * k, cy);
-	nvgClosePath(vg);
-}
-
 /** Black or white, whichever reads on top of `c`. */
 static NVGcolor contrastColour(NVGcolor c) {
 	float lum = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
@@ -237,6 +268,11 @@ struct SqueegeeBackground : Module {
 	int fgId = findSwatch(0xff2f92);      // Strawberry
 	int patternId = PATTERN_MUSHROOM;
 	int spacing = 48;
+	/** Unrounded spacing and size, knob + CV, for drawing. The integer versions
+	moved in whole pixels, so a slow LFO stepped through a dozen values a second
+	and the animation looked like a few frames per second. */
+	float spacingF = 48.f;
+	float sizeF = 24.f;
 	/** Pattern size in px: dot radius scale, glyph size, line width… */
 	int size = 24;
 	int modeId = MODE_FULL_BLEED;
@@ -274,6 +310,8 @@ struct SqueegeeBackground : Module {
 		configInput(SPACING_INPUT, "Pattern spacing CV");
 		configInput(BG_INPUT, "Background colour CV");
 		configInput(FG_INPUT, "Pattern colour CV");
+
+		syncDivider.setDivision(256);
 	}
 
 	/**
@@ -287,8 +325,8 @@ struct SqueegeeBackground : Module {
 	}
 
 	void sync() {
-		int baseSize = clampInt((int) std::lround(params[SIZE_PARAM].getValue()), SIZE_LO, SIZE_HI);
-		int baseSpacing = clampInt((int) std::lround(params[SPACING_PARAM].getValue()), SPACING_LO, SPACING_HI);
+		float baseSize = clamp(params[SIZE_PARAM].getValue(), (float) SIZE_LO, (float) SIZE_HI);
+		float baseSpacing = clamp(params[SPACING_PARAM].getValue(), (float) SPACING_LO, (float) SPACING_HI);
 		int baseBg = clampInt((int) std::lround(params[BG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
 		int baseFg = clampInt((int) std::lround(params[FG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
 
@@ -300,21 +338,25 @@ struct SqueegeeBackground : Module {
 		float cvBg = inputs[BG_INPUT].getVoltage() / span;
 		float cvFg = inputs[FG_INPUT].getVoltage() / span;
 
-		size = clampInt(baseSize + (int) std::lround(cvSize * (float) (SIZE_HI - SIZE_LO)), SIZE_LO, SIZE_HI);
-		spacing = clampInt(baseSpacing + (int) std::lround(cvSpacing * (float) (SPACING_HI - SPACING_LO)),
-			SPACING_LO, SPACING_HI);
+		sizeF = clamp(baseSize + cvSize * (float) (SIZE_HI - SIZE_LO), (float) SIZE_LO, (float) SIZE_HI);
+		spacingF = clamp(baseSpacing + cvSpacing * (float) (SPACING_HI - SPACING_LO),
+			(float) SPACING_LO, (float) SPACING_HI);
+		size = (int) std::lround(sizeF);
+		spacing = (int) std::lround(spacingF);
 		bgId = clampInt(baseBg + (int) std::lround(cvBg * (float) (NUM_SWATCHES - 1)), 0, NUM_SWATCHES - 1);
 		fgId = clampInt(baseFg + (int) std::lround(cvFg * (float) (NUM_SWATCHES - 1)), 0, NUM_SWATCHES - 1);
 	}
 
+	/** The result is only ever looked at by the UI, at frame rate: no need to
+	recompute it every sample. 256 samples is ~5 ms at 48 kHz, well under a frame. */
+	dsp::ClockDivider syncDivider;
+
 	void process(const ProcessArgs& args) override {
+		if (!syncDivider.process())
+			return;
 		sync();
 		active = isActive();
 		lights[ACTIVE_LIGHT].setBrightness(active ? 1.f : 0.f);
-		static int dbg = 0;
-		if (++dbg % 192000 == 0)
-			INFO("Backdrop: param=%.1f active=%d light=%.2f", params[ACTIVE_PARAM].getValue(),
-				(int) active, lights[ACTIVE_LIGHT].getBrightness());
 	}
 
 	NVGcolor bgColor() const {
@@ -366,15 +408,18 @@ struct SqueegeeBackground : Module {
 
 	void dataFromJson(json_t* rootJ) override {
 		json_t* bgHexJ = json_object_get(rootJ, "bgHex");
-		if (bgHexJ)
+		if (json_is_string(bgHexJ))
 			bgId = findSwatch(parseHex(json_string_value(bgHexJ)));
 		json_t* fgHexJ = json_object_get(rootJ, "patternHex");
-		if (fgHexJ)
+		if (json_is_string(fgHexJ))
 			fgId = findSwatch(parseHex(json_string_value(fgHexJ)));
 
 		json_t* patternJ = json_object_get(rootJ, "pattern");
-		if (patternJ)
-			patternId = clampInt((int) json_integer_value(patternJ), 0, 21);
+		if (patternJ) {
+			patternId = clampInt((int) json_integer_value(patternJ), 0, PATTERN_CUSTOM);
+			if (patternId == PATTERN_LIPS_RETIRED)
+				patternId = PATTERN_HEARTS;
+		}
 		json_t* spacingJ = json_object_get(rootJ, "spacing");
 		if (spacingJ)
 			spacing = clampInt((int) json_integer_value(spacingJ), 4, 1024);
@@ -431,7 +476,7 @@ struct SqueegeeBackground : Module {
 
 /* --------------------------------------------------------------- patterns */
 
-/** Polka dots, hearts and lips share a staggered lattice. */
+/** Polka dots and hearts share a staggered lattice. */
 static void drawStaggered(NVGcontext* vg, int kind, float x, float y, float w, float h,
 		float s, float glyph, NVGcolor col) {
 	nvgBeginPath(vg);
@@ -447,30 +492,39 @@ static void drawStaggered(NVGcontext* vg, int kind, float x, float y, float w, f
 			float cy = py + s * 0.5f;
 			if (kind == PATTERN_POLKA)
 				circleSubpath(vg, cx, cy, glyph);
-			else if (kind == PATTERN_HEARTS)
-				heartSubpath(vg, cx, cy, glyph * 2.f);
 			else
-				lipsSubpath(vg, cx, cy, glyph * 2.f);
+				heartSubpath(vg, cx, cy, glyph * 2.f);
 		}
 	}
 	nvgFillColor(vg, col);
 	nvgFill(vg);
 }
 
+/** The starfield repeats every STARS_PERIOD cells, so it can be cached as one tile. */
+static const int STARS_PERIOD = 16;
+
+static int positiveMod(int a, int n) {
+	int r = a % n;
+	return r < 0 ? r + n : r;
+}
+
 /** Starfield: one jittered star per cell, a few of them with a sparkle cross. */
 static void drawStars(NVGcontext* vg, float x, float y, float w, float h,
 		float s, float size, NVGcolor col) {
-	int i0 = (int) std::floor(x / s) - 1;
-	int i1 = (int) std::floor((x + w) / s) + 1;
-	int j0 = (int) std::floor(y / s) - 1;
-	int j1 = (int) std::floor((y + h) / s) + 1;
+	// Two cells of margin: a sparkle arm reaches up to 1.44 cells past its star.
+	int i0 = (int) std::floor(x / s) - 2;
+	int i1 = (int) std::floor((x + w) / s) + 2;
+	int j0 = (int) std::floor(y / s) - 2;
+	int j1 = (int) std::floor((y + h) / s) + 2;
 
 	nvgBeginPath(vg);
 	for (int j = j0; j <= j1; j++) {
 		for (int i = i0; i <= i1; i++) {
-			float hx = hash01(i, j, 11);
-			float hy = hash01(i, j, 23);
-			float hs = hash01(i, j, 37);
+			int pi = positiveMod(i, STARS_PERIOD);
+			int pj = positiveMod(j, STARS_PERIOD);
+			float hx = hash01(pi, pj, 11);
+			float hy = hash01(pi, pj, 23);
+			float hs = hash01(pi, pj, 37);
 			if (hs < 0.12f)
 				continue; // empty cell, keeps the sky irregular
 
@@ -503,6 +557,15 @@ struct CustomSymbol {
 	time_t mtime = 0;
 	int shapes = 0;
 	int paths = 0;
+	/** True once the current file version was parsed (successfully or not). */
+	bool parsed = false;
+	/** True when the parse produced drawable artwork. A failure is cached as well,
+	so a broken file is not re-parsed on every frame. */
+	bool valid = false;
+	/** When the file was last stat()ed: at most once a second, not every frame. */
+	double checkedAt = -1.0;
+	/** Bumped on every (re)load, so caches built from the symbol know to rebuild. */
+	int generation = 0;
 
 	/**
 	 * The symbol is rasterised once with nanosvg's own rasteriser and drawn as a
@@ -515,38 +578,68 @@ struct CustomSymbol {
 	int texH = 0;
 	std::vector<unsigned char> texData;   // white + alpha
 	int texHandle = -1;
+	/** Generation the texture was uploaded for. */
+	int texGeneration = -1;
 	NVGcontext* texCtx = NULL;
 };
 
 /** Long edge of the symbol texture in px. */
 static const int SYMBOL_TEX_PX = 1024;
+/** Seconds between checks of a symbol file for changes. */
+static const double SYMBOL_CHECK_INTERVAL = 1.0;
 
 static std::map<std::string, CustomSymbol> customSymbols;
 
-static CustomSymbol* loadCustomSymbol(const std::string& path) {
-	if (path.empty())
-		return NULL;
-	struct stat st;
-	if (stat(path.c_str(), &st) != 0)
-		return NULL;
-
-	CustomSymbol& cs = customSymbols[path];
-	if (cs.image && cs.mtime == st.st_mtime)
-		return &cs;
-
+static void resetCustomSymbol(CustomSymbol& cs) {
 	if (cs.image) {
 		nsvgDelete(cs.image);
 		cs.image = NULL;
 	}
-	cs.image = nsvgParseFromFile(path.c_str(), "px", 96.f);
-	cs.mtime = st.st_mtime;
-	if (!cs.image)
+	cs.valid = false;
+	cs.shapes = 0;
+	cs.paths = 0;
+	cs.texW = cs.texH = 0;
+	cs.texData.clear();
+	cs.texData.shrink_to_fit();
+}
+
+static CustomSymbol* loadCustomSymbol(const std::string& path) {
+	if (path.empty())
 		return NULL;
+
+	CustomSymbol& cs = customSymbols[path];
+	double now = system::getTime();
+	if (cs.checkedAt >= 0.0 && now - cs.checkedAt < SYMBOL_CHECK_INTERVAL)
+		return cs.valid ? &cs : NULL;
+	cs.checkedAt = now;
+
+	struct stat st;
+	if (stat(path.c_str(), &st) != 0) {
+		// Gone: drop it, and parse again if it comes back.
+		if (cs.parsed) {
+			resetCustomSymbol(cs);
+			cs.parsed = false;
+			cs.generation++;
+		}
+		return NULL;
+	}
+
+	if (cs.parsed && cs.mtime == st.st_mtime)
+		return cs.valid ? &cs : NULL;
+
+	resetCustomSymbol(cs);
+	cs.parsed = true;
+	cs.mtime = st.st_mtime;
+	cs.generation++;
+
+	cs.image = nsvgParseFromFile(path.c_str(), "px", 96.f);
+	if (!cs.image) {
+		WARN("Squeegee symbol %s could not be parsed", path.c_str());
+		return NULL;
+	}
 
 	// Tight bounds of the artwork, so symbols with padding still fill their glyph box.
 	float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
-	cs.shapes = 0;
-	cs.paths = 0;
 	for (NSVGshape* shape = cs.image->shapes; shape; shape = shape->next) {
 		cs.shapes++;
 		for (NSVGpath* path2 = shape->paths; path2; path2 = path2->next) {
@@ -559,12 +652,15 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 			}
 		}
 	}
-	if (!(maxX > minX) || !(maxY > minY))
+	if (!(maxX > minX) || !(maxY > minY)) {
+		WARN("Squeegee symbol %s has no drawable area", path.c_str());
 		return NULL;
+	}
 	cs.bounds[0] = minX;
 	cs.bounds[1] = minY;
 	cs.bounds[2] = maxX;
 	cs.bounds[3] = maxY;
+	cs.valid = true;
 
 	if (cs.shapes == 1 && cs.paths == 1)
 		return &cs;   // simple artwork is filled as paths, no texture needed
@@ -595,16 +691,32 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 			cs.texData[i] = cs.texData[i + 1] = cs.texData[i + 2] = 255;
 			cs.texData[i + 3] = alpha;
 		}
-		if (cs.texHandle >= 0 && cs.texCtx) {
-			nvgDeleteImage(cs.texCtx, cs.texHandle);
-			cs.texHandle = -1;
-		}
-		cs.texCtx = NULL;
 	}
 
 	INFO("Squeegee symbol %s: %d shapes, %d paths, %.1f x %.1f units",
 		path.c_str(), cs.shapes, cs.paths, maxX - minX, maxY - minY);
 	return &cs;
+}
+
+/** Texture of a rasterised symbol, uploaded once per symbol version.
+
+All Rack NanoVG contexts (the window's and the framebuffer one) share their
+textures, so the texture is always created in the window context and used from
+either; keying it on the drawing context re-uploaded 4 MB on every switch. */
+static int customSymbolTexture(CustomSymbol* cs) {
+	NVGcontext* vg = APP->window->vg;
+	if (cs->texW <= 0 || cs->texData.empty())
+		return -1;
+	// A failed upload (handle 0) is remembered too, until the file changes.
+	if (cs->texCtx == vg && cs->texGeneration == cs->generation)
+		return cs->texHandle;
+	if (cs->texHandle > 0 && cs->texCtx == vg)
+		nvgDeleteImage(vg, cs->texHandle);
+	cs->texHandle = nvgCreateImageRGBA(vg, cs->texW, cs->texH,
+		NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_GENERATE_MIPMAPS, cs->texData.data());
+	cs->texCtx = vg;
+	cs->texGeneration = cs->generation;
+	return cs->texHandle;
 }
 
 /** A loaded pattern texture, cached so the draw path does no lookups. */
@@ -616,22 +728,86 @@ struct TileImage {
 
 static std::map<std::string, TileImage> tileImages;
 
-static const TileImage* cacheImage(NVGcontext* vg, const std::string& path) {
-	auto it = tileImages.find(path);
-	if (it != tileImages.end() && it->second.ctx == vg && it->second.handle > 0)
-		return &it->second;
+/** Largest image side accepted for a pattern or a user symbol, in px. */
+static const int IMAGE_MAX_PX = 8192;
 
-	std::shared_ptr<Image> image = APP->window->loadImage(path);
-	if (!image || image->handle <= 0)
-		return NULL;
+/**
+	Loads an image with mipmaps. Rack's own loadImage() has none, and the 1024 px
+	pattern art drawn at a few dozen px then aliased and shimmered while scrolling.
+
+	The pixels are premultiplied before upload. The pattern PNGs are white on
+	transparent *black*: filtered or mipmapped straight, the black bleeds into
+	every edge and draws a dark rim around the tinted shapes. Premultiplied, a
+	transparent pixel weighs nothing whatever its colour.
+
+	Created in the window context, which shares textures with the framebuffer
+	context, so one handle serves both. A failed load is cached too.
+	*/
+static const TileImage* cacheImage(const std::string& path) {
+	NVGcontext* vg = APP->window->vg;
+	auto it = tileImages.find(path);
+	if (it != tileImages.end() && it->second.ctx == vg)
+		return it->second.handle > 0 ? &it->second : NULL;
 
 	TileImage& t = tileImages[path];
-	t.handle = image->handle;
 	t.ctx = vg;
-	int iw = 1, ih = 1;
-	nvgImageSize(vg, t.handle, &iw, &ih);
-	t.aspect = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
+	t.handle = -1;
+
+	int w = 0, h = 0, comp = 0;
+	if (!stbi_info(path.c_str(), &w, &h, &comp)) {
+		WARN("Squeegee could not read image %s", path.c_str());
+		return NULL;
+	}
+	if (w <= 0 || h <= 0 || w > IMAGE_MAX_PX || h > IMAGE_MAX_PX) {
+		WARN("Squeegee image %s is %d x %d px, over the %d px limit", path.c_str(), w, h, IMAGE_MAX_PX);
+		return NULL;
+	}
+	unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
+	if (!px) {
+		WARN("Squeegee could not decode image %s", path.c_str());
+		return NULL;
+	}
+	size_t n = (size_t) w * (size_t) h;
+	for (size_t i = 0; i < n; i++) {
+		unsigned char* p = px + i * 4;
+		unsigned int a = p[3];
+		p[0] = (unsigned char) ((p[0] * a + 127) / 255);
+		p[1] = (unsigned char) ((p[1] * a + 127) / 255);
+		p[2] = (unsigned char) ((p[2] * a + 127) / 255);
+	}
+	t.handle = nvgCreateImageRGBA(vg, w, h,
+		NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY | NVG_IMAGE_GENERATE_MIPMAPS | NVG_IMAGE_PREMULTIPLIED, px);
+	stbi_image_free(px);
+	if (t.handle <= 0) {
+		t.handle = -1;
+		return NULL;
+	}
+	t.aspect = (float) h / (float) w;
 	return &t;
+}
+
+/**
+	Visits every cell of a lattice (odd rows shifted half a cell when staggered)
+	whose glyph, `gw` x `gh` centred in the cell, can reach into the rect. A glyph
+	bigger than its cell overlaps several neighbours, so the margin grows with it:
+	one fixed cell of margin left glyphs missing along the edges, and a cached
+	tile would have shown seams.
+	*/
+template <typename F>
+static void forEachCell(float x, float y, float w, float h, float cellW, float cellH,
+		float gw, float gh, bool stagger, F fn) {
+	float overX = std::max(gw - cellW, 0.f) * 0.5f;
+	float overY = std::max(gh - cellH, 0.f) * 0.5f;
+	int r0 = (int) std::floor((y - overY) / cellH) - 1;
+	int r1 = (int) std::floor((y + h + overY) / cellH) + 1;
+	for (int r = r0; r <= r1; r++) {
+		float py = (float) r * cellH;
+		float shift = (stagger && (r & 1)) ? cellW * 0.5f : 0.f;
+		int c0 = (int) std::floor((x - overX - shift) / cellW) - 1;
+		int c1 = (int) std::floor((x + w + overX - shift) / cellW) + 1;
+		for (int c = c0; c <= c1; c++)
+			fn((float) c * cellW + shift, py);
+	}
 }
 
 /**
@@ -647,20 +823,14 @@ static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, flo
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
 	nvgGlobalTint(vg, col);
-	float y0 = std::floor(y / cellH) * cellH;
-	for (float py = y0 - cellH; py < y + h; py += cellH) {
-		int row = (int) std::lround(py / cellH);
-		float shift = (stagger && (row & 1)) ? cellW * 0.5f : 0.f;
-		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
-		for (float px = pxStart; px < x + w; px += cellW) {
-			float dx = px + (cellW - drawW) * 0.5f;
-			float dy = py + (cellH - drawH) * 0.5f;
-			nvgBeginPath(vg);
-			nvgRect(vg, dx, dy, drawW, drawH);
-			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, handle, 1.f));
-			nvgFill(vg);
-		}
-	}
+	forEachCell(x, y, w, h, cellW, cellH, drawW, drawH, stagger, [&](float px, float py) {
+		float dx = px + (cellW - drawW) * 0.5f;
+		float dy = py + (cellH - drawH) * 0.5f;
+		nvgBeginPath(vg);
+		nvgRect(vg, dx, dy, drawW, drawH);
+		nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, handle, 1.f));
+		nvgFill(vg);
+	});
 	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
 	nvgRestore(vg);
 }
@@ -675,8 +845,13 @@ static bool isRasterFile(const std::string& path) {
 	return endsWith(".png") || endsWith(".jpg") || endsWith(".jpeg");
 }
 
-static const TileImage* tileImage(NVGcontext* vg, const char* path) {
-	return cacheImage(vg, asset::plugin(pluginInstance, path));
+static const TileImage* tileImage(const RasterPattern& def) {
+	// asset::plugin() builds a fresh path string; do it once per pattern, not per frame.
+	static std::map<const char*, std::string> paths;
+	auto it = paths.find(def.path);
+	if (it == paths.end())
+		it = paths.emplace(def.path, asset::plugin(pluginInstance, def.path)).first;
+	return cacheImage(it->second);
 }
 
 static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, float h,
@@ -684,7 +859,6 @@ static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, flo
 static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
 	float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col);
 
-/** Draws the user's SVG as a staggered lattice of glyphs, `size` px across. */
 /** True when the artwork is simple enough to fill as paths without losing holes. */
 static bool symbolIsVectorable(const CustomSymbol* cs) {
 	return cs && cs->shapes == 1 && cs->paths == 1;
@@ -706,47 +880,41 @@ static void drawSymbolVector(NVGcontext* vg, const CustomSymbol* cs,
 
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
-	float y0 = std::floor(y / s) * s;
-	for (float py = y0 - s; py < y + h; py += s) {
-		int row = (int) std::lround(py / s);
-		float shift = (row & 1) ? s * 0.5f : 0.f;
-		float pxStart = std::floor((x - shift) / s) * s + shift - s;
-		for (float px = pxStart; px < x + w; px += s) {
-			float gx = px + (s - gw) * 0.5f;
-			float gy = py + (s - gh) * 0.5f;
-			for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
-				if (!(shape->flags & NSVG_FLAGS_VISIBLE) || !shape->paths)
-					continue;
-				bool filled = shape->fill.type != NSVG_PAINT_NONE;
-				bool stroked = shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0.f;
-				if (!filled && !stroked)
-					continue;
+	forEachCell(x, y, w, h, s, s, gw, gh, true, [&](float px, float py) {
+		float gx = px + (s - gw) * 0.5f;
+		float gy = py + (s - gh) * 0.5f;
+		for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
+			if (!(shape->flags & NSVG_FLAGS_VISIBLE) || !shape->paths)
+				continue;
+			bool filled = shape->fill.type != NSVG_PAINT_NONE;
+			bool stroked = shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0.f;
+			if (!filled && !stroked)
+				continue;
 
-				nvgBeginPath(vg);
-				for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
-					const float* pts = sp->pts;
-					nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
-					for (int i = 1; i + 2 < sp->npts; i += 3) {
-						const float* c = &pts[i * 2];
-						nvgBezierTo(vg,
-							gx + (c[0] - ox) * scale, gy + (c[1] - oy) * scale,
-							gx + (c[2] - ox) * scale, gy + (c[3] - oy) * scale,
-							gx + (c[4] - ox) * scale, gy + (c[5] - oy) * scale);
-					}
-					nvgClosePath(vg);
+			nvgBeginPath(vg);
+			for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
+				const float* pts = sp->pts;
+				nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
+				for (int i = 1; i + 2 < sp->npts; i += 3) {
+					const float* c = &pts[i * 2];
+					nvgBezierTo(vg,
+						gx + (c[0] - ox) * scale, gy + (c[1] - oy) * scale,
+						gx + (c[2] - ox) * scale, gy + (c[3] - oy) * scale,
+						gx + (c[4] - ox) * scale, gy + (c[5] - oy) * scale);
 				}
-				if (filled) {
-					nvgFillColor(vg, col);
-					nvgFill(vg);
-				}
-				if (stroked) {
-					nvgStrokeColor(vg, col);
-					nvgStrokeWidth(vg, std::max(shape->strokeWidth * scale, 0.5f));
-					nvgStroke(vg);
-				}
+				nvgClosePath(vg);
+			}
+			if (filled) {
+				nvgFillColor(vg, col);
+				nvgFill(vg);
+			}
+			if (stroked) {
+				nvgStrokeColor(vg, col);
+				nvgStrokeWidth(vg, std::max(shape->strokeWidth * scale, 0.5f));
+				nvgStroke(vg);
 			}
 		}
-	}
+	});
 	nvgRestore(vg);
 }
 
@@ -755,7 +923,7 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 	if (isRasterFile(path)) {
 		// A bitmap already carries its own colours: draw it as it is, no tint,
 		// only scaled by Size and pitched by Spacing like any other glyph.
-		const TileImage* img = cacheImage(vg, path);
+		const TileImage* img = cacheImage(path);
 		if (!img)
 			return;
 		float glyph = std::max(size, 2.f);
@@ -776,19 +944,12 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		return;
 	}
 
-	if (cs->texW <= 0 || cs->texData.empty())
+	int handle = customSymbolTexture(cs);
+	if (handle <= 0)
 		return;
 
-	if (cs->texHandle < 0 || cs->texCtx != vg) {
-		if (cs->texHandle >= 0 && cs->texCtx)
-			nvgDeleteImage(cs->texCtx, cs->texHandle);
-		cs->texHandle = nvgCreateImageRGBA(vg, cs->texW, cs->texH,
-			NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY, cs->texData.data());
-		cs->texCtx = vg;
-	}
-
 	float glyph = std::max(size, 2.f);
-	drawCells(vg, cs->texHandle, x, y, w, h, s, s, glyph, glyph, true, col);
+	drawCells(vg, handle, x, y, w, h, s, s, glyph, glyph, true, col);
 }
 
 static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, float h,
@@ -831,7 +992,7 @@ static void drawRasterPattern(NVGcontext* vg, const RasterPattern& def,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
 	// Rack creates every loaded image with NVG_IMAGE_REPEATX|REPEATY, so a whole
 	// row of cells (or the whole area) is a single fill with a repeating pattern.
-	const TileImage* img = tileImage(vg, def.path);
+	const TileImage* img = tileImage(def);
 	if (!img)
 		return;
 	float ar = img->aspect;
@@ -866,8 +1027,8 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 		nvgFill(vg);
 	}
 
-	float s = std::max((float) m->spacing, 4.f);
-	float size = std::max((float) m->size, 0.5f);
+	float s = std::max(m->spacingF, 4.f);
+	float size = std::max(m->sizeF, 0.5f);
 	NVGcolor pc = overrideColour ? colour : m->patternColor();
 
 	if (m->patternId == PATTERN_CUSTOM) {
@@ -888,8 +1049,7 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 			drawStaggered(vg, m->patternId, x, y, w, h, s, r, pc);
 			break;
 		}
-		case PATTERN_HEARTS:
-		case PATTERN_LIPS: {
+		case PATTERN_HEARTS: {
 			// Glyphs need to start big enough to read, then grow with the size.
 			float half = std::min(s * 0.46f, 2.f + size * 1.5f);
 			drawStaggered(vg, m->patternId, x, y, w, h, s, half, pc);
@@ -901,23 +1061,29 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 		case PATTERN_STRIPES: {
 			float py0 = std::floor(y / s) * s;
 			nvgBeginPath(vg);
+			// Overshoot left and right, so no antialiased edge lands on a tile seam.
 			for (float py = py0; py < y + h + size; py += s)
-				nvgRect(vg, x, py, w, size);
+				nvgRect(vg, x - 2.f, py, w + 4.f, size);
 			nvgFillColor(vg, pc);
 			nvgFill(vg);
 			break;
 		}
 		case PATTERN_GRID: {
-			float px0 = std::floor(x / s) * s;
-			float py0 = std::floor(y / s) * s;
+			// Lines just outside the rect still reach in by half their width, so
+			// run one line past each edge (a cached tile needs both halves).
+			float px0 = std::floor(x / s) * s - s;
+			float py0 = std::floor(y / s) * s - s;
+			// Ends overshoot the rect too: an antialiased butt cap fades over a pixel,
+			// which would show as a gap at every tile seam.
+			float e = size + 2.f;
 			nvgBeginPath(vg);
-			for (float py = py0; py < y + h; py += s) {
-				nvgMoveTo(vg, x, py);
-				nvgLineTo(vg, x + w, py);
+			for (float py = py0; py <= y + h + s; py += s) {
+				nvgMoveTo(vg, x - e, py);
+				nvgLineTo(vg, x + w + e, py);
 			}
-			for (float px = px0; px < x + w; px += s) {
-				nvgMoveTo(vg, px, y);
-				nvgLineTo(vg, px, y + h);
+			for (float px = px0; px <= x + w + s; px += s) {
+				nvgMoveTo(vg, px, y - e);
+				nvgLineTo(vg, px, y + h + e);
 			}
 			nvgStrokeColor(vg, pc);
 			nvgStrokeWidth(vg, size);
@@ -957,81 +1123,80 @@ static void forEachBand(SqueegeeBackground* m, float y, float h, F fn) {
 	}
 }
 
+/** Longest side of the cached pattern tile, in device pixels. A tile that would be
+bigger means cells so large on screen that drawing them directly is cheap. */
+static const int TILE_MAX_PX = 2048;
+
 /**
-	Paints the pattern over the paintable bands of a rect. Shared by the direct
-	path and the cache so the two can never drift apart (the cache used to paint
-	the pattern across Rack's rails while the direct path skipped them).
+	One period of the pattern in rack px: the rect that repeats it exactly, so
+	caching it covers any area at a constant cost. False for patterns that gain
+	nothing from a tile (solid, or a seamless image that is one fill anyway).
 	*/
-static void paintPatternAreas(NVGcontext* vg, SqueegeeBackground* m,
-		float x, float y, float w, float h, bool withBackground) {
-	forEachBand(m, y, h, [&](float y0, float y1) {
-		drawBackgroundArea(vg, m, x, y0, w, y1 - y0, withBackground);
-	});
+static bool patternPeriod(const SqueegeeBackground* m, float* pw, float* ph) {
+	float s = std::max(m->spacingF, 4.f);
+	switch (m->patternId) {
+		case PATTERN_SOLID:
+			return false;
+		case PATTERN_POLKA:
+		case PATTERN_HEARTS:
+			// Odd rows are shifted half a cell: two rows repeat.
+			*pw = s;
+			*ph = 2.f * s;
+			return true;
+		case PATTERN_STRIPES:
+		case PATTERN_GRID:
+			*pw = s;
+			*ph = s;
+			return true;
+		case PATTERN_STARS:
+			*pw = *ph = s * (float) STARS_PERIOD;
+			return true;
+		case PATTERN_CUSTOM:
+			if (m->svgPath.empty())
+				return false;
+			*pw = s;
+			*ph = 2.f * s;
+			return true;
+		default: {
+			const RasterPattern* r = rasterPattern(m->patternId);
+			if (!r || !r->motif)
+				return false;
+			*pw = s;
+			*ph = r->stagger ? 2.f * s : s;
+			return true;
+		}
+	}
 }
 
-/** Pattern-only layer, rendered into the cache in white; tinted at blit time. */
-struct PatternLayer : widget::Widget {
-	SqueegeeBackground* module = nullptr;
-	/** Rack coordinates of this layer's local origin, so patterns stay anchored. */
-	double originX = 0.0;
-	double originY = 0.0;
+/** Everything a rendered tile depends on. Colour is not part of it: the tile is
+white and tinted when drawn, so colour changes and colour CV cost nothing. */
+struct TileKey {
+	int patternId = -1;
+	float spacing = 0.f;
+	float size = 0.f;
+	int symbolGeneration = 0;
+	int tileW = 0;
+	int tileH = 0;
+	std::string svgPath;
 
-	void draw(const DrawArgs& args) override {
-		if (!module)
-			return;
-		nvgSave(args.vg);
-		nvgTranslate(args.vg, (float) -originX, (float) -originY);
-		// Drawn in the module's own pattern colour, and split into the same bands
-		// as the direct path — otherwise the cache painted the pattern over Rack's
-		// rails while the direct path did not.
-		paintPatternAreas(args.vg, module, (float) originX, (float) originY,
-			box.size.x, box.size.y, false);
-		nvgRestore(args.vg);
+	bool operator==(const TileKey& o) const {
+		return patternId == o.patternId && spacing == o.spacing && size == o.size
+			&& symbolGeneration == o.symbolGeneration && tileW == o.tileW && tileH == o.tileH
+			&& svgPath == o.svgPath;
 	}
 };
 
 /**
-	A texture cache for the pattern. Only the geometry lives in it — the pattern is
-	drawn white and tinted when it is blitted, so changing Background or Pattern
-	colour never costs a re-render, no matter how fast the CV moves.
+	A huge child of RackWidget inserted below the module container: drawn over
+	Rack's rail background, under every module, plug and cable.
+
+	The pattern is cached as a single repeating tile (one lattice period, at the
+	current zoom) and the visible area is filled with it in one call per band.
+	The cost no longer depends on zoom, spacing or window size, scrolling never
+	re-renders anything, and the texture stays a few hundred pixels across. (The
+	earlier cache held the whole visible area: hundreds of MB when zoomed out,
+	and a full rebuild whenever scrolling stopped.)
 	*/
-struct PatternCache : widget::FramebufferWidget {
-	PatternLayer* layer = nullptr;
-	/** The painter blits the texture itself; the tree must never draw it. */
-	bool treeDraw = false;
-	/** Counts rebuilds, so a blink can be matched to a re-render. */
-	int renders = 0;
-	int fallbacks = 0;
-
-	void drawFramebuffer() override {
-		renders++;
-		INFO("Squeegee: pattern cache rebuild %d", renders);
-		FramebufferWidget::drawFramebuffer();
-	}
-
-	PatternCache() {
-		layer = new PatternLayer;
-		addChild(layer);
-	}
-
-	void draw(const DrawArgs& args) override {
-		if (treeDraw)
-			FramebufferWidget::draw(args);
-	}
-
-	void setRect(SqueegeeBackground* m, const math::Rect& r, float oy) {
-		layer->module = m;
-		layer->originX = r.pos.x;
-		layer->originY = r.pos.y + oy;
-		layer->box.pos = Vec(0.f, 0.f);
-		layer->box.size = r.size;
-		// The framebuffer lives at the painter's origin; the caller translates the
-		// NanoVG context to the visible rect before drawing it.
-		box.pos = Vec(0.f, 0.f);
-		box.size = r.size;
-	}
-};
-
 struct RackBackgroundPainter : widget::Widget {
 	SqueegeeBackground* module = nullptr;
 	/** The module widget that owns us; it is told if the rack deletes us first. */
@@ -1039,17 +1204,16 @@ struct RackBackgroundPainter : widget::Widget {
 
 	~RackBackgroundPainter() override;
 
-	PatternCache* cache = nullptr;
-	std::string lastKey;
-	int stableFrames = 0;
-	bool stale = true;
+	NVGLUframebuffer* tileFb = NULL;
+	int fbW = 0;
+	int fbH = 0;
+	TileKey tileKey;
+	/** tileKey was rendered into tileFb (false: never, or it failed for that key). */
+	bool tileReady = false;
+	/** tileKey was tried and failed: do not retry every frame. */
+	bool tileFailed = false;
+	int tileRenders = 0;
 
-	/**
-		Full bleed paints over Rack's rails; interior must leave them showing, so
-		the painter goes *under* the rail widget and the rails simply occlude a
-		continuous pattern. Clipping the pattern into bands instead left hard cuts
-		through the artwork at every rail.
-		*/
 	void place() {
 		app::RackWidget* rack = (APP->scene ? APP->scene->rack : NULL);
 		if (!rack || !module || parent)
@@ -1060,31 +1224,135 @@ struct RackBackgroundPainter : widget::Widget {
 		rack->addChildBelow(this, rack->getModuleContainer());
 	}
 
-	/** Background colour only, honouring the full-bleed / interior split. */
-	/**
-		clipBox arrives in this widget's local space, while the rail grid is laid
-		out in rack space — the painter sits at box.pos = (-BG_EXTENT/2, ...), so
-		the two differ by a constant. Bands are computed in rack space and mapped
-		back here; without this the bands landed 220 px off (50000 mod 380).
-		*/
-	float originY() const { return box.pos.y; }
+	/* Everything below draws in rack coordinates (draw() translates by the
+	painter's own offset). The rail grid lives there, and the pattern lattice is
+	anchored at the rack origin, next to the modules: anchored 50 000 px away at
+	the painter's corner, any change of spacing swung the whole pattern sideways
+	by hundreds of cells. */
 
-	void fillBackground(NVGcontext* vg, const math::Rect& c) {
-		float oy = originY();
+	/** Background colour only, honouring the full-bleed / interior split. */
+	void fillBackground(NVGcontext* vg, const math::Rect& r) {
 		nvgBeginPath(vg);
-		forEachBand(module, c.pos.y + oy, c.size.y, [&](float y0, float y1) {
-			nvgRect(vg, c.pos.x, y0 - oy, c.size.x, y1 - y0);
+		forEachBand(module, r.pos.y, r.size.y, [&](float y0, float y1) {
+			nvgRect(vg, r.pos.x, y0, r.size.x, y1 - y0);
 		});
 		nvgFillColor(vg, module->bgColor());
 		nvgFill(vg);
 	}
 
-	/** Unecached path; identical to what the cache bakes. */
-	void drawAreas(NVGcontext* vg, const math::Rect& c, bool withBackground) {
-		float oy = originY();
-		forEachBand(module, c.pos.y + oy, c.size.y, [&](float y0, float y1) {
-			drawBackgroundArea(vg, module, c.pos.x, y0 - oy, c.size.x, y1 - y0, withBackground);
+	/** Uncached path: the pattern drawn shape by shape. */
+	void drawAreas(NVGcontext* vg, const math::Rect& r) {
+		forEachBand(module, r.pos.y, r.size.y, [&](float y0, float y1) {
+			drawBackgroundArea(vg, module, r.pos.x, y0, r.size.x, y1 - y0, false);
 		});
+	}
+
+	void deleteTile() {
+		if (tileFb) {
+			nvgluDeleteFramebuffer(tileFb);
+			tileFb = NULL;
+		}
+		fbW = fbH = 0;
+		tileReady = false;
+		tileFailed = false;
+	}
+
+	void onContextDestroy(const ContextDestroyEvent& e) override {
+		deleteTile();
+		Widget::onContextDestroy(e);
+	}
+
+	/** Renders one period of the pattern into tileFb, white on transparent. */
+	bool renderTile(float pw, float ph, int tw, int th) {
+		// The period is stretched over the whole framebuffer, so a framebuffer a
+		// little larger than needed still holds exactly one period. Keeping it
+		// while it is within 30 % spares a reallocation on every frame while a
+		// CV sweeps the spacing.
+		auto fits = [](int have, int need) {
+			return have >= need && have <= need + need * 3 / 10 + 1;
+		};
+		if (!tileFb || !fits(fbW, tw) || !fits(fbH, th)) {
+			if (tileFb)
+				nvgluDeleteFramebuffer(tileFb);
+			int aw = std::min(tw + tw / 8 + 1, TILE_MAX_PX);
+			int ah = std::min(th + th / 8 + 1, TILE_MAX_PX);
+			tileFb = nvgluCreateFramebuffer(APP->window->vg, aw, ah,
+				NVG_IMAGE_REPEATX | NVG_IMAGE_REPEATY);
+			fbW = aw;
+			fbH = ah;
+			if (!tileFb) {
+				fbW = fbH = 0;
+				return false;
+			}
+		}
+		tw = fbW;
+		th = fbH;
+
+		NVGcontext* fbVg = APP->window->fbVg;
+		if (!fbVg)
+			return false;
+
+		// Rendered mid-frame, like Rack's own FramebufferWidget: put the GL
+		// framebuffer and viewport back exactly as they were.
+		GLint oldFbo = 0;
+		GLint oldViewport[4] = {0, 0, 0, 0};
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &oldFbo);
+		glGetIntegerv(GL_VIEWPORT, oldViewport);
+
+		nvgluBindFramebuffer(tileFb);
+		glViewport(0, 0, tw, th);
+		glClearColor(0.f, 0.f, 0.f, 0.f);
+		glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+		nvgBeginFrame(fbVg, (float) tw, (float) th, 1.f);
+		nvgScale(fbVg, (float) tw / pw, (float) th / ph);
+		drawBackgroundArea(fbVg, module, 0.f, 0.f, pw, ph, false, true, nvgRGBf(1.f, 1.f, 1.f));
+		nvgEndFrame(fbVg);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, (GLuint) oldFbo);
+		glViewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]);
+
+		tileRenders++;
+		return true;
+	}
+
+	/** Makes the tile current for the module's state at `ppu` device px per rack
+	px. False when the pattern is not tiled, or the tile cannot be made. */
+	bool ensureTile(float ppu, float* pw, float* ph) {
+		if (!patternPeriod(module, pw, ph))
+			return false;
+		// Round the resolution up to a quarter octave, so a smooth zoom re-renders
+		// a handful of times instead of on every frame.
+		float q = std::exp2(std::ceil(std::log2(std::max(ppu, 0.01f)) * 4.f) / 4.f);
+		int tw = (int) std::ceil(*pw * q);
+		int th = (int) std::ceil(*ph * q);
+		if (tw < 1 || th < 1 || tw > TILE_MAX_PX || th > TILE_MAX_PX)
+			return false;
+
+		TileKey key;
+		key.patternId = module->patternId;
+		key.spacing = module->spacingF;
+		key.size = module->sizeF;
+		key.tileW = tw;
+		key.tileH = th;
+		if (module->patternId == PATTERN_CUSTOM) {
+			key.svgPath = module->svgPath;
+			if (!isRasterFile(module->svgPath)) {
+				CustomSymbol* cs = loadCustomSymbol(module->svgPath);
+				key.symbolGeneration = cs ? cs->generation : -1;
+			}
+		}
+
+		if (key == tileKey) {
+			if (tileReady)
+				return true;
+			if (tileFailed)
+				return false;
+		}
+		tileKey = key;
+		tileReady = renderTile(*pw, *ph, tw, th);
+		tileFailed = !tileReady;
+		return tileReady;
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -1096,86 +1364,53 @@ struct RackBackgroundPainter : widget::Widget {
 			return;
 
 		double t0 = system::getTime();
+		NVGcontext* vg = args.vg;
+
+		// Work in rack coordinates from here on.
+		math::Rect r(c.pos.plus(box.pos), c.size);
+		nvgSave(vg);
+		nvgTranslate(vg, -box.pos.x, -box.pos.y);
 
 		// Background first, straight to the screen: a colour change is one fill.
-		fillBackground(args.vg, c);
+		fillBackground(vg, r);
 
-		bool drawn = false;
+		bool cached = false;
+		if (module->cacheEnabled && module->patternId != PATTERN_SOLID) {
+			// Device pixels per local px, the same measure FramebufferWidget uses.
+			float xform[6];
+			nvgCurrentTransform(vg, xform);
+			float ppu = std::hypot(xform[0], xform[1]) * APP->window->pixelRatio;
+			float pw = 0.f, ph = 0.f;
+			if (ensureTile(ppu, &pw, &ph)) {
+				// The lattice is anchored at the rack origin; start the repeat on
+				// a period boundary next to the view to keep the numbers small.
+				float ox = std::floor(r.pos.x / pw) * pw;
+				float oyp = std::floor(r.pos.y / ph) * ph;
+				bool ownColours = module->patternId == PATTERN_CUSTOM && isRasterFile(module->svgPath);
+				NVGcolor tint = ownColours ? nvgRGBf(1.f, 1.f, 1.f) : module->patternColor();
 
-		// The cache is only worth having while the pattern geometry stands still.
-		// A CV into Size or Spacing changes it every frame, so the module would
-		// rebuild the texture just as often as it draws — twice the work and a
-		// stutter each time. Draw straight instead while those inputs are live.
-		bool modulated = module->inputs[SIZE_INPUT].isConnected()
-			|| module->inputs[SPACING_INPUT].isConnected()
-			|| module->inputs[BG_INPUT].isConnected()
-			|| module->inputs[FG_INPUT].isConnected();
-
-		if (module->cacheEnabled && !modulated) {
-			// Geometry key: everything that changes the shapes. Colour is not in it.
-			std::string key = string::f("%d|%d|%d|%d|%d|%s|%.1f|%.1f|%.1f|%.1f",
-				module->patternId, module->spacing, module->size, module->modeId, module->fgId,
-				module->svgPath.c_str(), c.pos.x, c.pos.y, c.size.x, c.size.y);
-
-			if (key != lastKey) {
-				lastKey = key;
-				stableFrames = 0;
-				stale = true;
-			}
-			else if (stableFrames < 30) {
-				// Still moving (a knob being dragged): draw directly, no cache cost.
-				stableFrames++;
-			}
-
-			if (stableFrames >= 30) {
-				if (!cache) {
-					cache = new PatternCache;
-					cache->dirtyOnSubpixelChange = false;
-					// A child, so it receives context-create/destroy events and can
-					// drop its GL texture; the tree's own draw call is ignored.
-					addChild(cache);
-				}
-				cache->setRect(module, c, originY());
-
-				// Render it ourselves instead of going through
-				// FramebufferWidget::draw(). Rack marks framebuffers dirty for
-				// reasons of its own — another module calling handleDirty(), a
-				// subpixel move, its frame-budget gate — and every one of those
-				// re-renders showed as the background flashing. Now only a change
-				// of geometry, or a lost texture, redraws it.
-				int handle = cache->getImageHandle();
-				if (stale || handle < 0) {
-					cache->render(math::Vec(1.f, 1.f), math::Vec(0.f, 0.f),
-						math::Rect(Vec(0.f, 0.f), c.size));
-					stale = false;
-					handle = cache->getImageHandle();
-				}
-
-				if (handle >= 0) {
-					// Straight blit: the texture already holds the final colours.
-					nvgSave(args.vg);
-					nvgBeginPath(args.vg);
-					nvgRect(args.vg, c.pos.x, c.pos.y, c.size.x, c.size.y);
-					nvgFillPaint(args.vg, nvgImagePattern(args.vg,
-						c.pos.x, c.pos.y, c.size.x, c.size.y, 0.f, handle, 1.f));
-					nvgFill(args.vg);
-					nvgRestore(args.vg);
-					drawn = true;
-				}
-				else {
-					stale = true;   // no texture yet, try again next frame
-				}
+				nvgSave(vg);
+				nvgGlobalTint(vg, tint);
+				nvgBeginPath(vg);
+				forEachBand(module, r.pos.y, r.size.y, [&](float y0, float y1) {
+					nvgRect(vg, r.pos.x, y0, r.size.x, y1 - y0);
+				});
+				nvgFillPaint(vg, nvgImagePattern(vg, ox, oyp, pw, ph, 0.f, tileFb->image, 1.f));
+				nvgFill(vg);
+				nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
+				nvgRestore(vg);
+				cached = true;
 			}
 		}
 
-		if (!drawn)
-			drawAreas(args.vg, c, false);   // background already filled above
+		if (!cached)
+			drawAreas(vg, r);   // background already filled above
+		nvgRestore(vg);
 
 		float ms = (float) ((system::getTime() - t0) * 1000.0);
 		module->paintMs = module->paintMs * 0.9f + ms * 0.1f;
-		module->paintCached = drawn;
-		if (cache)
-			module->cacheRenders = cache->renders;
+		module->paintCached = cached;
+		module->cacheRenders = tileRenders;
 	}
 };
 
@@ -1299,8 +1534,8 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			{
 				static const char* LABELS[4] = {"SIZE", "SPACING", "BG", "FG"};
 				// Bold, and far enough above the knob that the two do not touch.
-				std::shared_ptr<Font> font = APP->window->loadFont(
-					asset::plugin(pluginInstance, "res/fonts/iAWriterDuoS-Bold.ttf"));
+				static const std::string fontFile = asset::plugin(pluginInstance, "res/fonts/iAWriterDuoS-Bold.ttf");
+				std::shared_ptr<Font> font = APP->window->loadFont(fontFile);
 				if (!font)
 					font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 				if (font) {
@@ -1345,13 +1580,10 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			[=]() { m->params[ACTIVE_PARAM].setValue(m->params[ACTIVE_PARAM].getValue() > 0.5f ? 0.f : 1.f); }));
 
 		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
+		menu->addChild(createCheckMenuItem("Cache pattern tile", "",
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
-		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
-			m->paintCached ? "cached" : "direct", m->cacheRenders)));
-		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()
-				|| m->inputs[BG_INPUT].isConnected() || m->inputs[FG_INPUT].isConnected()))
-			menu->addChild(createMenuLabel("Cache idle: a CV input is connected"));
+		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d tile renders", m->paintMs,
+			m->paintCached ? "tile" : "direct", m->cacheRenders)));
 
 		menu->addChild(new ui::MenuSeparator);
 
@@ -1367,16 +1599,17 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			}
 		}));
 
-		// Pattern
-		menu->addChild(createIndexSubmenuItem(
-			"Pattern",
-			{"Solid", "Polka dots", "Stripes", "Grid", "Hearts", "Lips", "Starfield",
-				"Brutalist", "Houndstooth", "F-hole", "Circles", "Maze",
-				"Mushroom", "Star", "Tree", "Umbrella", "Cloud", "Lightning",
-				"Globe", "Recycle", "Radioactive", "Custom symbol"},
-			[=]() { return (size_t) m->patternId; },
-			[=](size_t i) { m->patternId = (int) i; }
-		));
+		// Pattern: listed by id, so a retired pattern simply leaves the list
+		// without renumbering the ones saved in patches.
+		menu->addChild(createSubmenuItem("Pattern", patternName(m->patternId), [=](ui::Menu* menu) {
+			for (const PatternEntry& p : PATTERN_MENU) {
+				int id = p.id;
+				menu->addChild(createCheckMenuItem(p.name, "",
+					[=]() { return m->patternId == id; },
+					[=]() { m->patternId = id; }
+				));
+			}
+		}));
 
 		// Pattern colour
 		menu->addChild(createSubmenuItem("Pattern colour", swatchName(m->fgId), [=](ui::Menu* menu) {
@@ -1490,8 +1723,7 @@ RackBackgroundPainter::~RackBackgroundPainter() {
 	// If the rack outlives the module widget, the widget must forget us.
 	if (owner)
 		owner->painter = nullptr;
-	// `cache` is a child widget, deleted with us by Widget's destructor.
-	cache = nullptr;
+	deleteTile();
 }
 
 

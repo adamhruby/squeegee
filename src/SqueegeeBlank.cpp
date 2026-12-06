@@ -51,7 +51,7 @@ struct SqueegeeBlank : Module {
 		// Older files stored a palette index; current files store the colour.
 		json_t* bgHexJ = json_object_get(rootJ, "bgHex");
 		json_t* bgJ = json_object_get(rootJ, "bg");
-		if (bgHexJ)
+		if (json_is_string(bgHexJ))
 			bgId = findSwatch(parseHex(json_string_value(bgHexJ)));
 		else if (bgJ)
 			bgId = findSwatch(LEGACY_SWATCHES[clampInt((int) json_integer_value(bgJ), 0, 7)]);

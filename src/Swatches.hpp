@@ -97,8 +97,10 @@ static const char* swatchName(int i) {
 	return SWATCHES[clampInt(i, 0, NUM_SWATCHES - 1)].name;
 }
 
-static int parseHex(const std::string& s) {
-	const char* p = s.c_str();
+/** Parses "#rrggbb"; NULL (a JSON value that was not a string) parses as black. */
+static int parseHex(const char* p) {
+	if (!p)
+		return 0;
 	if (*p == '#')
 		p++;
 	return (int) strtol(p, NULL, 16);

@@ -120,7 +120,7 @@ Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop
 | Property | Values |
 |---|---|
 | Background | the whole Apple crayon palette, 48 colours (default **Eggplant**) |
-| Vector patterns | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Lips** / **Starfield** — seamless |
+| Vector patterns | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Starfield** — seamless |
 | Raster patterns | **Brutalist**, **Houndstooth** (600:520), **Circles**, **Maze** — seamless tiles; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — single motifs on a half-step staggered lattice (like Polka dots). PNGs in `res/patterns/*.png`, tinted live with the pattern colour; `Spacing` is the pitch, `Size` the motif width in px (linear) |
 | Pattern colour | same palette (default **Strawberry**) |
 | Custom symbol | Right-click → bottom section: **Load symbol SVG...** — the file is parsed at runtime (nanosvg) and drawn as a staggered motif; colour, `Spacing` and `Size` apply; the path is saved in the patch and **Clear symbol** forgets it |
@@ -153,6 +153,13 @@ Every pattern is a **pure function of rack coordinates** (a lattice plus an inte
 cell hash), anchored to `floor(x / spacing) * spacing`, so patterns are seamless in
 both directions, deterministic across restarts and stable while scrolling.
 
+Because every pattern repeats, the painter caches **one period** of it (one cell, two
+rows for the staggered lattices, 16 × 16 cells for the starfield) in a small
+repeating texture rendered at the current zoom, and fills the visible rack with it in
+a single call. The cost no longer depends on zoom, spacing or window size, scrolling
+never re-renders anything, and colour changes (including colour CV) only change the
+tint. Size and spacing follow CV smoothly, not in whole pixels.
+
 **Risks:** this is not official Rack API — it relies on child order and on
 `addChildBelow` existing. A Rack update can change how the rack is painted and the
 module may stop working (worst case the background ends up above the modules). A
@@ -164,7 +171,7 @@ simply shows the standard background.
 ### A) From the built package
 
 ```bash
-cp dist/Squeegee-2.0.0-mac-arm64.vcvplugin \
+cp dist/Squeegee-2.1.0-mac-arm64.vcvplugin \
    "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
@@ -190,7 +197,7 @@ make install     # builds, packages and copies the package into plugins-mac-arm6
 
 ```bash
 mkdir -p "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/Squeegee"
-tar --zstd -xf dist/Squeegee-2.0.0-mac-arm64.vcvplugin \
+tar --zstd -xf dist/Squeegee-2.1.0-mac-arm64.vcvplugin \
     -C "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
@@ -214,7 +221,7 @@ unzip -q Rack-SDK-2.6.4-mac-arm64.zip      # creates ~/Code/VCV/Rack-SDK
 
 cd ~/Code/VCV/squeegee
 make            # plugin.dylib
-make dist       # dist/Squeegee-2.0.0-mac-arm64.vcvplugin
+make dist       # dist/Squeegee-2.1.0-mac-arm64.vcvplugin
 make install    # straight into the Rack2 user folder
 ```
 
