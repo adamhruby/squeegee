@@ -293,10 +293,10 @@ The plugin source is **MIT** — see `LICENSE.txt`.
 ### Cache pozadí (experiment)
 
 V menu modulu je položka **Cache background (B+)**. Když je zapnutá, pattern se
-vykreslí jednou do textury a dál se jen blituje; barvy se aplikují tintem až při
-blitu, takže **změna Background/Pattern colour přes CV nestojí žádné překreslení**.
-Když se hýbe `Size` nebo `Spacing`, modul kreslí přímo jako dřív a cache se
-přepne až ~8 framů po poslední změně.
+vykreslí jednou do textury a dál se jen blituje. Cache se používá **jen když
+není zapojený žádný CV** (Size, Spacing, BG ani FG) — s modulovaným vstupem se
+kreslí přímo, protože obraz je každý frame jiný a přerenderování by bylo dražší.
 
-Druhý řádek menu ukazuje měření: `Paint 0.18 ms — cached` / `direct`.
+Druhý řádek menu ukazuje měření: `Paint 0.18 ms — cached, N rebuilds` / `direct`,
+případně `Cache idle: a CV input is connected`.
 

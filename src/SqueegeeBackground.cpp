@@ -236,10 +236,7 @@ struct SqueegeeBackground : Module {
 	bool paintCached = false;
 	/** How many times the pattern texture was rebuilt, for diagnostics. */
 	int cacheRenders = 0;
-	/** Paints the skipped rail bands in magenta so they can be measured. */
-	bool debugBands = false;
-	/** Debug: shifts the rail grid in Y, so the exact offset can be dialled in. */
-	float railOffset = 0.f;
+
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
@@ -905,45 +902,6 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 }
 
 
-/* ------------------------------------------------------- rail offset ---- */
-
-struct SqueegeeBackground;
-
-struct RailOffsetQuantity : Quantity {
-	SqueegeeBackground* module = nullptr;
-	static constexpr float RANGE = 400.f;
-	void setValue(float v) override { module->railOffset = math::clamp(v, -RANGE, RANGE); }
-	float getValue() override { return module->railOffset; }
-	float getDefaultValue() override { return 0.f; }
-	float getMinValue() override { return -RANGE; }
-	float getMaxValue() override { return RANGE; }
-	float getDisplayValue() override { return module->railOffset; }
-	void setDisplayValue(float v) override { setValue(v); }
-	int getDisplayPrecision() override { return 1; }
-	/** Without this the menu prints the value as "-2e+02", useless for dialling in. */
-	std::string getDisplayValueString() override {
-		return string::f("%.1f", module->railOffset);
-	}
-	std::string getString() override {
-		return string::f("Rail offset Y: %.1f px", module->railOffset);
-	}
-	std::string getLabel() override { return "Rail offset Y"; }
-	std::string getUnit() override { return " px"; }
-};
-
-struct RailOffsetSlider : ui::Slider {
-	RailOffsetQuantity* quantity2 = nullptr;
-	RailOffsetSlider(SqueegeeBackground* m) {
-		quantity2 = new RailOffsetQuantity;
-		quantity2->module = m;
-		quantity = quantity2;
-	}
-	~RailOffsetSlider() override {
-		delete quantity2;
-	}
-};
-
-
 /* -------------------------------------------------------- rack painter --
  * A huge child of RackWidget inserted below the module container: drawn over
  * Rack's rail background, under every module, plug and cable.
@@ -959,12 +917,11 @@ static void forEachBand(SqueegeeBackground* m, float y, float h, F fn) {
 		fn(y, y + h);
 		return;
 	}
-	float off = m->railOffset;
-	int r0 = (int) std::floor((y - off) / rowH);
-	int r1 = (int) std::floor((y + h - off) / rowH);
+	int r0 = (int) std::floor(y / rowH);
+	int r1 = (int) std::floor((y + h) / rowH);
 	for (int r = r0; r <= r1; r++) {
-		float y0 = std::max(y, (float) r * rowH + off + RAIL_TOP);
-		float y1 = std::min(y + h, (float) (r + 1) * rowH + off - RAIL_BOTTOM);
+		float y0 = std::max(y, (float) r * rowH + RAIL_TOP);
+		float y1 = std::min(y + h, (float) (r + 1) * rowH - RAIL_BOTTOM);
 		if (y1 > y0)
 			fn(y0, y1);
 	}
@@ -1183,30 +1140,6 @@ struct RackBackgroundPainter : widget::Widget {
 
 		if (!drawn)
 			drawAreas(args.vg, c, false);   // background already filled above
-
-		if (module->debugBands) {
-			// The bands the module refuses to paint, in magenta: they must sit
-			// exactly on Rack's rails.
-			nvgSave(args.vg);
-			nvgBeginPath(args.vg);
-			float rowH = (float) RACK_GRID_HEIGHT;
-			float off = module->railOffset;
-			float oy = originY();
-			float ry = c.pos.y + oy;   // rack-space top of the visible area
-			int r0 = (int) std::floor((ry - off) / rowH) - 1;
-			int r1 = (int) std::floor((ry + c.size.y - off) / rowH) + 1;
-			for (int r = r0; r <= r1; r++) {
-				float y0 = (float) r * rowH + off - RAIL_TOP;
-				float y1 = (float) r * rowH + off + RAIL_BOTTOM;
-				float cy0 = std::max(ry, y0);
-				float cy1 = std::min(ry + c.size.y, y1);
-				if (cy1 > cy0)
-					nvgRect(args.vg, c.pos.x, cy0 - oy, c.size.x, cy1 - cy0);
-			}
-			nvgFillColor(args.vg, nvgRGBAf(1.f, 0.f, 1.f, 0.45f));
-			nvgFill(args.vg);
-			nvgRestore(args.vg);
-		}
 
 		float ms = (float) ((system::getTime() - t0) * 1000.0);
 		module->paintMs = module->paintMs * 0.9f + ms * 0.1f;
@@ -1430,23 +1363,6 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
-		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createMenuLabel("Rail offset (debug)"));
-		{
-			RailOffsetSlider* slider = new RailOffsetSlider(m);
-			slider->box.size = Vec(200.f, 20.f);
-			menu->addChild(slider);
-		}
-		menu->addChild(createSubmenuItem("Nudge rail offset", "",
-			[=](ui::Menu* submenu) {
-				for (float d : {-100.f, -10.f, -1.f, 1.f, 10.f, 100.f}) {
-					submenu->addChild(createMenuItem(string::f("%+.0f px", d), "",
-						[=]() { m->railOffset = math::clamp(m->railOffset + d, -400.f, 400.f); }));
-				}
-				submenu->addChild(createMenuItem("Reset to 0", "", [=]() { m->railOffset = 0.f; }));
-			}));
-		menu->addChild(createCheckMenuItem("Show rail bands (debug)", "",
-			[=]() { return m->debugBands; }, [=]() { m->debugBands = !m->debugBands; }));
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
 		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
