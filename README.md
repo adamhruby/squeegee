@@ -302,20 +302,3 @@ The bundled `.ttf` files are unmodified; if you ever modify or subset them, rena
 them — “iA Writer” is a reserved font name.
 
 The plugin source is **MIT** — see `LICENSE.txt`.
-
-### Ovládání na panelu
-
-Čtyři knob + CV jack dvojice (Size, Spacing, BG, FG) a pod nimi kulaté tlačítko
-s LED diodou: dioda svítí barvou Pattern colour, když je Backdrop zapnutý, a
-kliknutí ho vypne/zapne (totéž co `Active` v menu).
-
-### Cache pozadí (experiment)
-
-V menu modulu je položka **Cache background (B+)**. Když je zapnutá, pattern se
-vykreslí jednou do textury a dál se jen blituje. Cache se používá **jen když
-není zapojený žádný CV** (Size, Spacing, BG ani FG) — s modulovaným vstupem se
-kreslí přímo, protože obraz je každý frame jiný a přerenderování by bylo dražší.
-
-Druhý řádek menu ukazuje měření: `Paint 0.18 ms — cached, N rebuilds` / `direct`,
-případně `Cache idle: a CV input is connected`.
-
