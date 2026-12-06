@@ -3,13 +3,12 @@
 Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop**.
 
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
-  (in the spirit of NYSTHI Label / LabelSlim, different visuals), set in
-  **iA Writer Duo S**, with the full Apple crayon palette.
-* **Squeegee Blank** (`Blank`) — a blank panel in any palette colour, freely
+  (in the spirit of NYSTHI Label / LabelSlim, different visuals), lots of colours.
+* **Squeegee Blank** (`Blank`) — a truly blank panel in any palette colour, freely
   resizable from 1 to 100 HP (either edge), no logo.
 * **Squeegee Backdrop** (`Backdrop`) — repaints the **whole rack background**:
-  Apple crayon colours plus vector and raster patterns, full bleed or only the
-  interior between the rails.
+  Crayon colours plus vector and raster patterns, full bleed or only the
+  interior between the rails. Your own logo!
 
 ## Squeegee Typo
 
