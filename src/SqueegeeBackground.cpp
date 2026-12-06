@@ -38,7 +38,7 @@ namespace squeegee {
 
 static const int BG_DEFAULT_HP = 4;
 /** Panel layout: four knob/jack pairs, then the on/off button under them. */
-static const float BG_KNOB_Y = 46.f;
+static const float BG_KNOB_Y = 42.f;
 static const float BG_STEP_Y = 76.f;
 /** Knob to its own jack; much smaller than the gap between pairs. */
 static const float BG_JACK_DY = 26.f;
@@ -1214,7 +1214,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
 		// On/off: stock VCV latching button with a stock light on top of it.
-		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
+		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 56.f);
 		addParam(createParamCentered<componentlibrary::VCVLatch>(buttonPos, module, ACTIVE_PARAM));
 		addChild(createLightCentered<PanelLed>(buttonPos, module, ACTIVE_LIGHT));
 	}
@@ -1306,18 +1306,18 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 					NVGcolor txt = contrastColour(m->bgColor());
 					txt.a = 0.45f;
 					nvgFontFaceId(args.vg, font->handle);
-					nvgFontSize(args.vg, 8.f);
+					nvgFontSize(args.vg, 9.f);
 					nvgTextLetterSpacing(args.vg, 0.3f);
 					nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 					nvgFillColor(args.vg, txt);
 					for (int i = 0; i < 4; i++) {
-						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 17.f;
+						float ly = BG_KNOB_Y + BG_STEP_Y * (float) i - 18.f;
 						nvgText(args.vg, box.size.x * 0.5f, ly, LABELS[i], NULL);
 					}
 					nvgText(args.vg, box.size.x * 0.5f,
 						// 2 px lower than the knob labels: the button's visible cap is
 						// smaller than its box, so an equal gap reads as a wider one.
-						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 44.f - 15.f, "ACTIVE", NULL);
+						BG_KNOB_Y + BG_STEP_Y * 3.f + BG_JACK_DY + 56.f - 16.f, "ACTIVE", NULL);
 					nvgTextLetterSpacing(args.vg, 0.f);
 				}
 			}
