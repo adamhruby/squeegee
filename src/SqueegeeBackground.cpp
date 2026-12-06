@@ -511,7 +511,6 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
-	nvgBeginPath(vg);
 	float y0 = std::floor(y / s) * s;
 	for (float py = y0 - s; py < y + h; py += s) {
 		int row = (int) std::lround(py / s);
@@ -520,9 +519,18 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		for (float px = pxStart; px < x + w; px += s) {
 			float gx = px + (s - gw) * 0.5f;
 			float gy = py + (s - gh) * 0.5f;
+			// One path *per shape*: merging every shape into a single path would
+			// union them under the nonzero rule and fill the holes of a ring or a
+			// glyph with cut-outs.
 			for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
-				if (!(shape->flags & NSVG_FLAGS_VISIBLE))
+				if (!(shape->flags & NSVG_FLAGS_VISIBLE) || !shape->paths)
 					continue;
+				bool filled = shape->fill.type != NSVG_PAINT_NONE;
+				bool stroked = shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0.f;
+				if (!filled && !stroked)
+					continue;
+
+				nvgBeginPath(vg);
 				for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
 					const float* pts = sp->pts;
 					nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
@@ -535,11 +543,18 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 					}
 					nvgClosePath(vg);
 				}
+				if (filled) {
+					nvgFillColor(vg, col);
+					nvgFill(vg);
+				}
+				if (stroked) {
+					nvgStrokeColor(vg, col);
+					nvgStrokeWidth(vg, std::max(shape->strokeWidth * scale, 0.5f));
+					nvgStroke(vg);
+				}
 			}
 		}
 	}
-	nvgFillColor(vg, col);
-	nvgFill(vg);
 	nvgRestore(vg);
 }
 
@@ -965,6 +980,11 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 				m->svgPath = picked;
 				m->patternId = PATTERN_CUSTOM;
 				free(picked);
+				// A detailed symbol at the default 24 px reads as a blob; give it a
+				// size where its interior is actually visible.
+				if (m->params[SIZE_PARAM].getValue() < 48.f)
+					m->params[SIZE_PARAM].setValue(96.f);
+				m->sync();
 			}
 		}));
 		menu->addChild(createMenuItem("Clear symbol", m->svgPath.empty() ? "none" : "", [=]() {
