@@ -920,6 +920,13 @@ struct RailOffsetQuantity : Quantity {
 	float getDisplayValue() override { return module->railOffset; }
 	void setDisplayValue(float v) override { setValue(v); }
 	int getDisplayPrecision() override { return 1; }
+	/** Without this the menu prints the value as "-2e+02", useless for dialling in. */
+	std::string getDisplayValueString() override {
+		return string::f("%.1f", module->railOffset);
+	}
+	std::string getString() override {
+		return string::f("Rail offset Y: %.1f px", module->railOffset);
+	}
 	std::string getLabel() override { return "Rail offset Y"; }
 	std::string getUnit() override { return " px"; }
 };
@@ -1416,7 +1423,14 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			slider->box.size = Vec(200.f, 20.f);
 			menu->addChild(slider);
 		}
-		menu->addChild(createMenuItem("Reset rail offset", "", [=]() { m->railOffset = 0.f; }));
+		menu->addChild(createSubmenuItem("Nudge rail offset", "",
+			[=](ui::Menu* submenu) {
+				for (float d : {-100.f, -10.f, -1.f, 1.f, 10.f, 100.f}) {
+					submenu->addChild(createMenuItem(string::f("%+.0f px", d), "",
+						[=]() { m->railOffset = math::clamp(m->railOffset + d, -400.f, 400.f); }));
+				}
+				submenu->addChild(createMenuItem("Reset to 0", "", [=]() { m->railOffset = 0.f; }));
+			}));
 		menu->addChild(createCheckMenuItem("Show rail bands (debug)", "",
 			[=]() { return m->debugBands; }, [=]() { m->debugBands = !m->debugBands; }));
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
