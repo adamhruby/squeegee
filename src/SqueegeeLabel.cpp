@@ -31,6 +31,8 @@ static const int WIDTH_MIN = 1;
 static const int WIDTH_MAX = 64;
 /** Horizontal text needs room for wrapped lines. */
 static const int WIDTH_MIN_HORIZONTAL = 8;
+/** Side padding of horizontal text, in px. The grip logo lines up with it. */
+static const float TEXT_PAD_X = 16.f;
 static const int NUM_WIDTH_PRESETS = 7;
 static const int WIDTH_PRESETS[NUM_WIDTH_PRESETS] = {WIDTH_SLIM, WIDTH_MID, WIDTH_FAT, WIDTH_MEGA,
 	WIDTH_NOTES, WIDTH_DUO, WIDTH_SIGNPOST};
@@ -271,7 +273,7 @@ struct SqueegeeLabelField : ui::TextField {
 			float side = (module && module->widthHP >= 2) ? 1.f : 0.f;
 			return {side, side, 0.f, 16.f};
 		}
-		return {16.f, 16.f, 0.f, 16.f};
+		return {TEXT_PAD_X, TEXT_PAD_X, 0.f, 16.f};
 	}
 
 	float areaW() const {
@@ -963,11 +965,25 @@ struct SqueegeeLabelWidget : ModuleWidget {
 	}
 
 	/** Semi-transparent, single-colour Squeegee logo in the grip strip. */
-	void drawGripLogo(NVGcontext* vg, NVGcolor col) {
-		// Always 16 px, GRIP_LOGO_PAD_TOP below the top edge, horizontally centred.
+	void drawGripLogo(NVGcontext* vg, SqueegeeLabel* m) {
+		NVGcolor col = m->fgColor();
 		col.a = GRIP_LOGO_ALPHA;
-		drawSqueegeeLogo(vg, box.size.x * 0.5f, GRIP_LOGO_PAD_TOP + GRIP_LOGO_SIZE * 0.5f,
-			GRIP_LOGO_SIZE, col);
+
+		// Vertically: always 16 px, GRIP_LOGO_PAD_TOP below the top edge.
+		// Horizontally: vertical text keeps it centred; horizontal text aligns it
+		// with the text edge, padding included (Start -> left, End -> right).
+		float half = GRIP_LOGO_SIZE * 0.5f;
+		float cx = box.size.x * 0.5f;
+		if (m->horizontal()) {
+			if (m->alignId == SqueegeeLabel::ALIGN_START)
+				cx = TEXT_PAD_X + half;
+			else if (m->alignId == SqueegeeLabel::ALIGN_END)
+				cx = box.size.x - TEXT_PAD_X - half;
+		}
+		// Never let the logo hang out of a very narrow panel.
+		cx = clamp(cx, half, std::max(half, box.size.x - half));
+
+		drawSqueegeeLogo(vg, cx, GRIP_LOGO_PAD_TOP + half, GRIP_LOGO_SIZE, col);
 	}
 
 	void draw(const DrawArgs& args) override {
@@ -983,7 +999,7 @@ struct SqueegeeLabelWidget : ModuleWidget {
 		nvgFill(vg);
 
 		if (m)
-			drawGripLogo(vg, m->fgColor());
+			drawGripLogo(vg, m);
 
 		ModuleWidget::draw(args);
 	}
