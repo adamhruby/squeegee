@@ -63,13 +63,13 @@ struct SqueegeeLabel : Module {
 	static const int NUM_FONT_SIZES = 15;
 	static const int FONT_SIZES[NUM_FONT_SIZES];
 
-	std::string label = "Label";
+	std::string label = "Typo";
 	/** Panel width in HP. */
-	int widthHP = WIDTH_MID;
-	int bgId = SWATCH_BLACK;
-	int fgId = SWATCH_WHITE;
+	int widthHP = WIDTH_MEGA;
+	int bgId = findSwatch(0x531b93);      // Eggplant
+	int fgId = findSwatch(0xff2f92);      // Strawberry
 	int orientationId = ORIENT_VERTICAL;
-	int fontSize = 32;
+	int fontSize = 64;
 	bool bold = true;
 	int alignId = ALIGN_START;
 	/** Turn the text 180°: the baseline sits on the left instead of the right. */
@@ -816,6 +816,12 @@ struct SqueegeeLabelResizeHandle : widget::OpaqueWidget {
 
 /* ---------------------------------------------------------------- widget */
 
+/** Rack builds the browser preview with a NULL module, so draw the defaults. */
+static SqueegeeLabel* labelPreviewModule() {
+	static SqueegeeLabel* inst = new SqueegeeLabel;
+	return inst;
+}
+
 struct SqueegeeLabelWidget : ModuleWidget {
 	/** Height of the strip at the top that drags the module instead of typing. */
 	static constexpr float GRIP_H = 32.f;
@@ -834,15 +840,13 @@ struct SqueegeeLabelWidget : ModuleWidget {
 	SqueegeeLabelWidget(SqueegeeLabel* module) {
 		setModule(module);
 
-		int hp = module ? module->widthHP : WIDTH_MID;
-		box.size = Vec(SqueegeeLabel::widthPx(hp), RACK_GRID_HEIGHT);
+		SqueegeeLabel* view = module ? module : labelPreviewModule();
+		box.size = Vec(SqueegeeLabel::widthPx(view->widthHP), RACK_GRID_HEIGHT);
 
 		field = new SqueegeeLabelField;
-		field->module = module;
-		if (module) {
-			field->text = module->label;
-			field->cursor = field->selection = (int) field->text.size();
-		}
+		field->module = view;
+		field->text = view->label;
+		field->cursor = field->selection = (int) field->text.size();
 		addChild(field);
 
 		// Invisible resize strip on the right edge, added last so it is on top.
@@ -893,6 +897,8 @@ struct SqueegeeLabelWidget : ModuleWidget {
 
 	void draw(const DrawArgs& args) override {
 		SqueegeeLabel* m = getModule<SqueegeeLabel>();
+		if (!m)
+			m = labelPreviewModule();
 		NVGcontext* vg = args.vg;
 
 		// Flat, borderless background.
@@ -992,13 +998,13 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			m->label = "";
 			m->textDirty = true;
 		}));
-		menu->addChild(createMenuItem("Reset to defaults", "white on black, Mid, Bold 32", [=]() {
-			m->label = "Label";
-			m->widthHP = WIDTH_MID;
-			m->bgId = SWATCH_BLACK;
-			m->fgId = SWATCH_WHITE;
+		menu->addChild(createMenuItem("Reset to defaults", "Strawberry on Eggplant, Mega, Bold 64", [=]() {
+			m->label = "Typo";
+			m->widthHP = WIDTH_MEGA;
+			m->bgId = findSwatch(0x531b93);
+			m->fgId = findSwatch(0xff2f92);
 			m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
-			m->fontSize = 32;
+			m->fontSize = 64;
 			m->bold = true;
 			m->alignId = SqueegeeLabel::ALIGN_START;
 			m->flip = false;

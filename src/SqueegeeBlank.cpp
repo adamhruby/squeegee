@@ -22,7 +22,7 @@ static const int BLANK_MAX_HP = 100;
 struct SqueegeeBlank : Module {
 	/** Panel width in HP. */
 	int widthHP = BLANK_DEFAULT_HP;
-	int bgId = SWATCH_BLACK;
+	int bgId = findSwatch(0x531b93);   // Eggplant
 
 	SqueegeeBlank() {
 		config(0, 0, 0, 0);
@@ -183,11 +183,16 @@ struct SqueegeeBlankWidget : ModuleWidget {
 
 	void draw(const DrawArgs& args) override {
 		SqueegeeBlank* m = getModule<SqueegeeBlank>();
+		if (!m) {
+			// Module browser preview: Rack builds the widget with a NULL module.
+			static SqueegeeBlank* preview = new SqueegeeBlank;
+			m = preview;
+		}
 		NVGcontext* vg = args.vg;
 
 		nvgBeginPath(vg);
 		nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(vg, m ? m->bgColor() : swatchColor(SWATCH_BLACK));
+		nvgFillColor(vg, m->bgColor());
 		nvgFill(vg);
 
 		ModuleWidget::draw(args);

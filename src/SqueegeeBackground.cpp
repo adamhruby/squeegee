@@ -209,9 +209,9 @@ struct SqueegeeBackground : Module {
 	static const int SPACING_LO = 8;
 	static const int SPACING_HI = 512;
 
-	int bgId = SWATCH_BLACK;
-	int fgId = SWATCH_WHITE;
-	int patternId = PATTERN_SOLID;
+	int bgId = findSwatch(0x531b93);      // Eggplant
+	int fgId = findSwatch(0xff2f92);      // Strawberry
+	int patternId = PATTERN_MUSHROOM;
 	int spacing = 48;
 	/** Pattern size in px: dot radius scale, glyph size, line width… */
 	int size = 24;
@@ -798,6 +798,11 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 	void draw(const DrawArgs& args) override {
 		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+		if (!m) {
+			// Module browser preview: Rack builds the widget with a NULL module.
+			static SqueegeeBackground* preview = new SqueegeeBackground;
+			m = preview;
+		}
 
 		if (m) {
 			// The panel is a 1:1 preview of what the module does to the rack.
@@ -939,12 +944,12 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createMenuItem("Reset to defaults", "black, solid", [=]() {
-			m->patternId = PATTERN_SOLID;
+		menu->addChild(createMenuItem("Reset to defaults", "Eggplant, Strawberry, Mushroom", [=]() {
+			m->patternId = PATTERN_MUSHROOM;
 			m->modeId = MODE_FULL_BLEED;
 			m->active = true;
-			m->params[BG_PARAM].setValue((float) SWATCH_BLACK);
-			m->params[FG_PARAM].setValue((float) SWATCH_WHITE);
+			m->params[BG_PARAM].setValue((float) findSwatch(0x531b93));
+			m->params[FG_PARAM].setValue((float) findSwatch(0xff2f92));
 			m->params[SIZE_PARAM].setValue(24.f);
 			m->params[SPACING_PARAM].setValue(48.f);
 			m->sync();

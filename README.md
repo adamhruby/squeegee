@@ -14,10 +14,10 @@ Plugin se dvěma moduly:
 
 | Vlastnost | Hodnoty |
 |---|---|
-| Šířka | **Slim 1 HP**, **Mid 2 HP** (default), **Fat 4 HP**, **Mega 8 HP**, **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
+| Šířka | **Slim 1 HP**, **Mid 2 HP**, **Fat 4 HP**, **Mega 8 HP** (default), **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
 | Šířka tažením | **pravý okraj** panelu, kroky po 1 HP, 1–64 HP (vertikální) / 8–64 HP (horizontální); levý okraj zůstává |
-| Pozadí | celý Apple crayon vzorník, 48 barev v pořadí vzorníku (default Black) |
-| Barva písma | stejná paleta (default White) |
+| Pozadí | celý Apple crayon vzorník, 48 barev v pořadí vzorníku (default **Eggplant**) |
+| Barva písma | stejná paleta (default **Strawberry**) |
 | Default | **Mid 2 HP, 32 px, Bold**, bílé písmo na čistě černém pozadí, zarovnání Start |
 | Font | iA Writer Duo S Regular / Bold (SIL OFL 1.1, přibalený) |
 | Orientace | Vertical (default, zdola nahoru) / Horizontal top / Horizontal mid / Horizontal bottom |
@@ -83,7 +83,7 @@ Prázdný panel na vyplnění děr v patchi. Žádné porty, žádný text, žá
 
 | Vlastnost | Hodnoty |
 |---|---|
-| Pozadí | celý Apple crayon vzorník, 48 barev (default Black) |
+| Pozadí | celý Apple crayon vzorník, 48 barev (default **Eggplant**) |
 | Šířka | 1–100 HP, default 8 HP |
 | Změna šířky | tažení pravého okraje (5 px neviditelná zóna), kroky po 1 HP, levý okraj zůstává |
 | Menu | jen `Background` (barvy mají barevnou tečku) |
@@ -98,10 +98,10 @@ Modul 4 HP, který překreslí pozadí celého racku (a svůj panel kreslí jako
 
 | Vlastnost | Hodnoty |
 |---|---|
-| Pozadí | celý Apple crayon vzorník, 48 barev (default Black) |
-| Vzor | Solid (default) / **Polka dots** / Stripes / Grid / **Hearts** / **Lips** (pusy) / **Starfield** — vektorové, seamless |
+| Pozadí | celý Apple crayon vzorník, 48 barev (default **Eggplant**) |
+| Vzor | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Lips** (pusy) / **Starfield** — vektorové, seamless |
 | Vzor – rastr | **Brutalist**, **Houndstooth** (poměr 600:520), **Circles**, **Maze** — seamless dlaždice; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — samostatné motivy na půlkrokově posunuté mřížce (jako Polka dots). PNG v `res/patterns/*.png`, obarvené živě barvou vzoru; `Spacing` = rozteč, `Size` = šířka motivu v px (lineárně) |
-| Barva vzoru | stejná paleta (default White) |
+| Barva vzoru | stejná paleta (default **Strawberry**) |
 | Vlastní symbol | Pravý klik → sekce dole: **Load symbol SVG...** — soubor se parsuje za běhu (nanosvg) a kreslí se jako půlkrokový motiv; barva, `Spacing` i `Size` platí; cesta se ukládá do patche, položka **Clear symbol** ji zapomene |
 | Spacing | 16 / 24 / 32 / 48 / 64 / 96 / 128 / 192 / 256 / 384 / 512 px |
 | Pattern size | 1 → 512 px (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512) — u puntíků poloměr, u srdíček/pus velikost, u pruhů/mřížky tloušťka, u motivů (F-hole, Mushroom, Star, Tree, Umbrella, Cloud, Lightning) šířka motivu v px — vše lineárně |
