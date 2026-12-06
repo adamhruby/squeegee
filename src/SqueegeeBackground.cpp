@@ -38,8 +38,8 @@ namespace squeegee {
 
 static const int BG_DEFAULT_HP = 4;
 /** Panel layout: four knob/jack pairs, then the on/off button under them. */
-static const float BG_KNOB_Y = 42.f;
-static const float BG_STEP_Y = 76.f;
+static const float BG_KNOB_Y = 45.f;
+static const float BG_STEP_Y = 74.f;
 /** Knob to its own jack; much smaller than the gap between pairs. */
 static const float BG_JACK_DY = 26.f;
 // Rack's res/ComponentLibrary/Rail.svg tiles 304x380: the metal rail with
@@ -1292,7 +1292,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 			NVGcolor logo = contrastColour(m->bgColor());
 			logo.a = 0.35f;
-			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 8.f, 16.f, logo);
+			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 7.f, 14.f, logo);
 
 			// Tiny section labels, so four identical knobs are not a guessing game.
 			{
