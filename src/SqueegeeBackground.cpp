@@ -41,6 +41,15 @@ static std::string fileLabel(const std::string& path) {
 	return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
+/** Volts that span one full parameter range, per CV input range setting. */
+static const float CV_RANGES[5][2] = {
+	{0.f, 10.f},    // 0V / +10V
+	{-5.f, 5.f},    // -5V / +5V
+	{0.f, 5.f},     // 0V / +5V
+	{0.f, 1.f},     // 0V / +1V
+	{-1.f, 1.f},    // -1V / +1V
+};
+
 static const float RAIL_TOP = 15.f;
 static const float RAIL_BOTTOM = 15.f;
 /** The painter's box is huge so its clip box is always the visible area. */
@@ -207,6 +216,8 @@ struct SqueegeeBackground : Module {
 	/** Pattern size in px: dot radius scale, glyph size, line width… */
 	int size = 24;
 	int modeId = MODE_FULL_BLEED;
+	/** Index into CV_RANGES: how incoming volts are scaled onto a parameter's range. */
+	int cvRangeId = 0;
 	bool active = true;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
@@ -230,16 +241,24 @@ struct SqueegeeBackground : Module {
 	 * parameter across its whole range, so a knob at 0 turns the input into a
 	 * full-range controller and a knob mid-way adds an offset.
 	 */
+	float cvSpan() const {
+		int i = clampInt(cvRangeId, 0, (int) (sizeof(CV_RANGES) / sizeof(CV_RANGES[0])) - 1);
+		return std::max(CV_RANGES[i][1] - CV_RANGES[i][0], 0.001f);
+	}
+
 	void sync() {
 		int baseSize = clampInt((int) std::lround(params[SIZE_PARAM].getValue()), SIZE_LO, SIZE_HI);
 		int baseSpacing = clampInt((int) std::lround(params[SPACING_PARAM].getValue()), SPACING_LO, SPACING_HI);
 		int baseBg = clampInt((int) std::lround(params[BG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
 		int baseFg = clampInt((int) std::lround(params[FG_PARAM].getValue()), 0, NUM_SWATCHES - 1);
 
-		float cvSize = clamp(inputs[SIZE_INPUT].getVoltage() / 10.f, 0.f, 1.f);
-		float cvSpacing = clamp(inputs[SPACING_INPUT].getVoltage() / 10.f, 0.f, 1.f);
-		float cvBg = clamp(inputs[BG_INPUT].getVoltage() / 10.f, 0.f, 1.f);
-		float cvFg = clamp(inputs[FG_INPUT].getVoltage() / 10.f, 0.f, 1.f);
+		// The chosen input range says how many volts equal one full parameter sweep:
+		// 0/+10 V -> 10 V, 0/+1 V -> 1 V (ten times more sensitive), -1/+1 V -> 2 V bipolar.
+		float span = cvSpan();
+		float cvSize = inputs[SIZE_INPUT].getVoltage() / span;
+		float cvSpacing = inputs[SPACING_INPUT].getVoltage() / span;
+		float cvBg = inputs[BG_INPUT].getVoltage() / span;
+		float cvFg = inputs[FG_INPUT].getVoltage() / span;
 
 		size = clampInt(baseSize + (int) std::lround(cvSize * (float) (SIZE_HI - SIZE_LO)), SIZE_LO, SIZE_HI);
 		spacing = clampInt(baseSpacing + (int) std::lround(cvSpacing * (float) (SPACING_HI - SPACING_LO)),
@@ -292,6 +311,7 @@ struct SqueegeeBackground : Module {
 		json_object_set_new(rootJ, "spacing", json_integer(spacing));
 		json_object_set_new(rootJ, "size", json_integer(size));
 		json_object_set_new(rootJ, "mode", json_integer(modeId));
+		json_object_set_new(rootJ, "cvRange", json_integer(cvRangeId));
 		json_object_set_new(rootJ, "active", json_boolean(active));
 		json_object_set_new(rootJ, "svgPath", json_string(svgPath.c_str()));
 		return rootJ;
@@ -324,6 +344,9 @@ struct SqueegeeBackground : Module {
 		json_t* modeJ = json_object_get(rootJ, "mode");
 		if (modeJ)
 			modeId = clampInt((int) json_integer_value(modeJ), 0, 1);
+		json_t* cvRangeJ = json_object_get(rootJ, "cvRange");
+		if (cvRangeJ)
+			cvRangeId = clampInt((int) json_integer_value(cvRangeJ), 0, 4);
 		json_t* activeJ = json_object_get(rootJ, "active");
 		if (activeJ)
 			active = json_boolean_value(activeJ);
@@ -792,15 +815,6 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			logo.a = 0.35f;
 			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 8.f, 16.f, logo);
 
-			// Controls sit on the background colour itself, so give them a tinted bed
-			// (a black knob on a black background would be invisible otherwise).
-			NVGcolor bed = contrastColour(m->bgColor());
-			bed.a = 0.10f;
-			nvgBeginPath(args.vg);
-			nvgRect(args.vg, 2.f, 30.f, box.size.x - 4.f, box.size.y - 34.f);
-			nvgFillColor(args.vg, bed);
-			nvgFill(args.vg);
-
 			// Tiny section labels, so four identical knobs are not a guessing game.
 			{
 				static const char* LABELS[4] = {"SIZE", "SPACING", "BG", "FG"};
@@ -914,6 +928,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+
+		// CV input range: how volts map onto each parameter's full range
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createIndexSubmenuItem(
+			"CV input range",
+			{"0V / +10V", "-5V / +5V", "0V / +5V", "0V / +1V", "-1V / +1V"},
+			[=]() { return (size_t) m->cvRangeId; },
+			[=](size_t i) { m->cvRangeId = (int) i; m->sync(); }
+		));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Reset to defaults", "black, solid", [=]() {

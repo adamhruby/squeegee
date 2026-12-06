@@ -108,7 +108,8 @@ Modul 4 HP, který překreslí pozadí celého racku (a svůj panel kreslí jako
 | Režim | **Full bleed** (překryje i lišty) / **Interior** — lišty zůstanou: nemaluje se horních 15 px ani dolních 15 px každé 3U řady (`Rail.svg` má lištu přesně v prvních/posledních 15 px) |
 | Active | checkbox — vypne kreslení, když máš v patchi víc instancí |
 | Ovládání | pod sebou **4 potenciometry**: Size, Spacing, BG, FG — pod každým jack s CV (0–10 V) |
-| CV | 0–10 V pojede parametr přes celý rozsah: Size 1–512 px, Spacing 8–512 px, barvy 0–47 podle pořadí palety. Knob a CV se sčítají; knob na minimu = CV řídí celý rozsah |
+| CV | zvolený **input range** určuje, kolik voltů = jeden plný rozsah parametru (Size 1–512 px, Spacing 8–512 px, barvy 0–47 podle pořadí palety). Knob a CV se sčítají; knob na minimu = CV řídí celý rozsah |
+| CV input range | **0V / +10V** (default) / **-5V / +5V** / **0V / +5V** / **0V / +1V** / **-1V / +1V** — platí pro všechny čtyři vstupy |
 
 ### Jak to funguje (a proč je to „side-channel")
 
