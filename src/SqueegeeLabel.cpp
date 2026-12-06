@@ -2,7 +2,7 @@
 #include "Logo.hpp"
 #include "Swatches.hpp"
 
-// Squeegee Label — a rewritable label for VCV Rack 2.
+// Squeegee Typo — a rewritable label for VCV Rack 2.
 //
 // Design goals (inspired by NYSTHI Label / LabelSlim, different visuals):
 //   * the panel itself is the text input — click it and type

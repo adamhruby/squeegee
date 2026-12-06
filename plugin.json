@@ -9,7 +9,7 @@
   "modules": [
     {
       "slug": "SqueegeeLabel",
-      "name": "Label",
+      "name": "Typo",
       "description": "Rewritable label. Type directly into the panel. iA Writer Duo S, Apple crayon palette, three widths, vertical or horizontal.",
       "tags": [
         "Utility"

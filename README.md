@@ -2,7 +2,7 @@
 
 Plugin se dvěma moduly:
 
-* **Squeegee Label** (`SqueegeeLabel`) — přepisovatelný label, text se píše přímo do panelu
+* **Squeegee Typo** (`SqueegeeLabel`) — přepisovatelný label, text se píše přímo do panelu
   (chování NYSTHI Label / LabelSlim), font **iA Writer Duo S**, Apple crayon paleta.
 * **Squeegee Blank** (`SqueegeeBlank`) — prázdný panel, jen barva pozadí, libovolně
   resizeovatelný 1–100 HP (za levý i pravý okraj), bez loga.
@@ -10,7 +10,7 @@ Plugin se dvěma moduly:
   Apple crayon barvy + vzory (puntíky, pruhy, mřížka), full bleed nebo jen vnitřek
   mezi lištami.
 
-## Squeegee Label — co umí
+## Squeegee Typo — co umí
 
 | Vlastnost | Hodnoty |
 |---|---|
