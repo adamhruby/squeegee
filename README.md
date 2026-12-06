@@ -13,6 +13,8 @@ Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop*
 
 ## Squeegee Typo
 
+![Squeegee Typo](demo/Squeegee_Typo.png)
+
 | Property | Values |
 |---|---|
 | Width | **Slim 1 HP**, **Mid 2 HP**, **Fat 4 HP**, **Mega 8 HP** (default), **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
@@ -102,6 +104,10 @@ Width and colour are saved in the patch (`widthHP`, `bgHex`). The maximum is the
 
 A 4 HP module that repaints the rack background (and draws its own panel as a 1:1
 preview of what it does).
+
+![Squeegee Backdrop](demo/Squeegee_Backdrop.png)
+
+Demo patches: `demo/squeegee-backdrop-demo.vcv`, `demo/Squeegee_Label_Demo_01.vcv`.
 
 | Property | Values |
 |---|---|
@@ -220,9 +226,9 @@ squeegee/
 ├── src/
 │   ├── plugin.hpp              # extern pluginInstance, models
 │   ├── plugin.cpp              # void init(Plugin*) — Rack 2.5+ API
-│   ├── SqueegeeLabel.cpp       # Typo: module + widget + text field
+│   ├── SqueegeeTypo.cpp        # Typo: module + widget + text field
 │   ├── SqueegeeBlank.cpp       # Blank: module + widget + two resize handles
-│   ├── SqueegeeBackground.cpp  # Backdrop: module + rack painter + patterns
+│   ├── SqueegeeBackdrop.cpp    # Backdrop: module + rack painter + patterns
 │   ├── Logo.hpp                # shared logo drawing (nanoVG paths)
 │   ├── Swatches.hpp            # shared Apple crayon palette (48 colours)
 │   └── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
