@@ -243,6 +243,9 @@ struct SqueegeeBackground : Module {
 	/** Index into CV_RANGES: how incoming volts are scaled onto a parameter's range. */
 	int cvRangeId = 0;
 	bool active = true;
+
+	/** On/off state lives in the latch param, so the panel and the light agree. */
+	bool isActive() { return params[ACTIVE_PARAM].getValue() > 0.5f; }
 	/** Draw the pattern through a cached texture instead of rebuilding it. */
 	bool cacheEnabled = true;
 	/** Smoothed paint time of the rack painter, shown in the menu. */
@@ -264,8 +267,8 @@ struct SqueegeeBackground : Module {
 		configParam<SwatchQuantity>(FG_PARAM, 0, NUM_SWATCHES - 1, fgId, "Pattern colour");
 		// A latching two-state button: the param itself is the on/off state, so it
 		// is saved with the patch and the panel button needs no edge detection.
-		configSwitch(ACTIVE_PARAM, 0.f, 1.f, 1.f, "On / off", {"Off", "On"});
-		configLight(ACTIVE_LIGHT, "On");
+		configSwitch(ACTIVE_PARAM, 0.f, 1.f, 1.f, "Active", {"Off", "On"});
+		configLight(ACTIVE_LIGHT, "Active");
 
 		configInput(SIZE_INPUT, "Size CV");
 		configInput(SPACING_INPUT, "Pattern spacing CV");
@@ -306,8 +309,12 @@ struct SqueegeeBackground : Module {
 
 	void process(const ProcessArgs& args) override {
 		sync();
-		active = params[ACTIVE_PARAM].getValue() > 0.5f;
+		active = isActive();
 		lights[ACTIVE_LIGHT].setBrightness(active ? 1.f : 0.f);
+		static int dbg = 0;
+		if (++dbg % 192000 == 0)
+			INFO("Backdrop: param=%.1f active=%d light=%.2f", params[ACTIVE_PARAM].getValue(),
+				(int) active, lights[ACTIVE_LIGHT].getBrightness());
 	}
 
 	NVGcolor bgColor() const {
@@ -388,8 +395,10 @@ struct SqueegeeBackground : Module {
 		if (cvRangeJ)
 			cvRangeId = clampInt((int) json_integer_value(cvRangeJ), 0, 4);
 		json_t* activeJ = json_object_get(rootJ, "active");
-		if (activeJ)
+		if (activeJ) {
 			active = json_boolean_value(activeJ);
+			params[ACTIVE_PARAM].setValue(active ? 1.f : 0.f);
+		}
 		json_t* cacheJ = json_object_get(rootJ, "cache");
 		if (cacheJ)
 			cacheEnabled = json_boolean_value(cacheJ);
@@ -1079,7 +1088,7 @@ struct RackBackgroundPainter : widget::Widget {
 	}
 
 	void draw(const DrawArgs& args) override {
-		if (!module || !module->active)
+		if (!module || !module->isActive())
 			return;
 
 		const math::Rect& c = args.clipBox;
@@ -1173,13 +1182,8 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
-/** The exact type VCV Fundamental uses for its panel buttons. */
-using LitLatch = componentlibrary::VCVLightLatch<componentlibrary::MediumSimpleLight<componentlibrary::WhiteLight>>;
-
 struct SqueegeeBackgroundWidget : ModuleWidget {
 	RackBackgroundPainter* painter = nullptr;
-	/** The light inside the stock button, tinted with the pattern colour. */
-	app::ModuleLightWidget* activeLight = nullptr;
 
 	SqueegeeBackgroundWidget(SqueegeeBackground* module) {
 		setModule(module);
@@ -1202,13 +1206,11 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + jackDy), module, FG_INPUT));
 
-		// On/off button, exactly as VCV Fundamental builds it (WTLFO.cpp): the
-		// stock latching button with its own light, no hand-drawn parts.
+		// On/off: stock VCV latching button with a stock light on top of it.
 		Vec buttonPos(cx, knobY + stepY * 3.f + jackDy + 44.f);
-		LitLatch* button = createLightParamCentered<LitLatch>(buttonPos, module,
-			ACTIVE_PARAM, ACTIVE_LIGHT);
-		activeLight = button->getLight();
-		addParam(button);
+		addParam(createParamCentered<componentlibrary::VCVLatch>(buttonPos, module, ACTIVE_PARAM));
+		addChild(createLightCentered<componentlibrary::MediumSimpleLight<componentlibrary::WhiteLight>>(
+			buttonPos, module, ACTIVE_LIGHT));
 	}
 
 	~SqueegeeBackgroundWidget() override {
@@ -1259,10 +1261,6 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		if (painter)
 			painter->place();
 
-		// The stock light ships white; give it the module's pattern colour.
-		SqueegeeBackground* m = getModule<SqueegeeBackground>();
-		if (m && activeLight && !activeLight->baseColors.empty())
-			activeLight->baseColors[0] = m->patternColor();
 		ModuleWidget::step();
 	}
 
@@ -1428,7 +1426,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		menu->addChild(createMenuItem("Reset to defaults", "Eggplant, Strawberry, Mushroom", [=]() {
 			m->patternId = PATTERN_MUSHROOM;
 			m->modeId = MODE_FULL_BLEED;
-			m->active = true;
+			m->params[ACTIVE_PARAM].setValue(1.f);
 			m->params[BG_PARAM].setValue((float) findSwatch(0x531b93));
 			m->params[FG_PARAM].setValue((float) findSwatch(0xff2f92));
 			m->params[SIZE_PARAM].setValue(24.f);
