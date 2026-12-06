@@ -5,8 +5,11 @@
 #include <sys/stat.h>
 #include <map>
 #include <osdialog.h>
+#include <vector>
 #define NANOSVG_IMPLEMENTATION
 #include <nanosvg.h>
+#define NANOSVGRAST_IMPLEMENTATION
+#include <nanosvgrast.h>
 
 // Squeegee Background — repaints the whole rack background.
 //
@@ -451,7 +454,23 @@ struct CustomSymbol {
 	time_t mtime = 0;
 	int shapes = 0;
 	int paths = 0;
+
+	/**
+	 * The symbol is rasterised once with nanosvg's own rasteriser and drawn as a
+	 * tinted texture. Filling the parsed paths directly in nanoVG loses negative
+	 * space (holes, the gap between a ring and its contents), because nanoVG
+	 * fills with the nonzero rule and knows nothing about the SVG's fill rule.
+	 * The rasteriser implements the authored result exactly.
+	 */
+	int texW = 0;
+	int texH = 0;
+	std::vector<unsigned char> texData;   // white + alpha
+	int texHandle = -1;
+	NVGcontext* texCtx = NULL;
 };
+
+/** Long edge of the symbol texture in px. */
+static const int SYMBOL_TEX_PX = 1024;
 
 static std::map<std::string, CustomSymbol> customSymbols;
 
@@ -497,6 +516,37 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 	cs.bounds[1] = minY;
 	cs.bounds[2] = maxX;
 	cs.bounds[3] = maxY;
+
+	// Rasterise once, with nanosvg's own rasteriser: it is the only renderer here
+	// that honours the SVG's fill rules, so holes and negative space survive.
+	// Drawing the parsed paths in nanoVG instead fills every contour (nonzero),
+	// which turns a ring into a disc and swallows inner shapes.
+	{
+		float rw = maxX - minX;
+		float rh = maxY - minY;
+		float rscale = (float) SYMBOL_TEX_PX / std::max(rw, rh);
+		cs.texW = std::max(1, (int) std::ceil(rw * rscale));
+		cs.texH = std::max(1, (int) std::ceil(rh * rscale));
+		cs.texData.assign((size_t) cs.texW * cs.texH * 4, 0);
+		NSVGrasterizer* rast = nsvgCreateRasterizer();
+		if (rast) {
+			nsvgRasterize(rast, cs.image, -minX * rscale, -minY * rscale, rscale,
+				cs.texData.data(), cs.texW, cs.texH, cs.texW * 4);
+			nsvgDeleteRasterizer(rast);
+		}
+		// Keep the coverage, drop the colour: the module tints the symbol.
+		for (size_t i = 0; i + 3 < cs.texData.size(); i += 4) {
+			unsigned char alpha = cs.texData[i + 3];
+			cs.texData[i] = cs.texData[i + 1] = cs.texData[i + 2] = 255;
+			cs.texData[i + 3] = alpha;
+		}
+		if (cs.texHandle >= 0 && cs.texCtx) {
+			nvgDeleteImage(cs.texCtx, cs.texHandle);
+			cs.texHandle = -1;
+		}
+		cs.texCtx = NULL;
+	}
+
 	INFO("Squeegee symbol %s: %d shapes, %d paths, %.1f x %.1f units",
 		path.c_str(), cs.shapes, cs.paths, maxX - minX, maxY - minY);
 	return &cs;
@@ -506,63 +556,42 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
 	CustomSymbol* cs = loadCustomSymbol(path);
-	if (!cs)
+	if (!cs || cs->texW <= 0 || cs->texData.empty())
+		return;
+
+	if (cs->texHandle < 0 || cs->texCtx != vg) {
+		if (cs->texHandle >= 0 && cs->texCtx)
+			nvgDeleteImage(cs->texCtx, cs->texHandle);
+		cs->texHandle = nvgCreateImageRGBA(vg, cs->texW, cs->texH, 0, cs->texData.data());
+		cs->texCtx = vg;
+	}
+	if (cs->texHandle < 0)
 		return;
 
 	float bw = cs->bounds[2] - cs->bounds[0];
 	float bh = cs->bounds[3] - cs->bounds[1];
 	float scale = std::max(size, 2.f) / std::max(bw, bh);
-	float gw = bw * scale;
-	float gh = bh * scale;
-	float ox = cs->bounds[0];
-	float oy = cs->bounds[1];
+	float dw = bw * scale;
+	float dh = bh * scale;
 
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
+	nvgGlobalTint(vg, col);
 	float y0 = std::floor(y / s) * s;
 	for (float py = y0 - s; py < y + h; py += s) {
 		int row = (int) std::lround(py / s);
 		float shift = (row & 1) ? s * 0.5f : 0.f;
 		float pxStart = std::floor((x - shift) / s) * s + shift - s;
 		for (float px = pxStart; px < x + w; px += s) {
-			float gx = px + (s - gw) * 0.5f;
-			float gy = py + (s - gh) * 0.5f;
-			// One path *per shape*: merging every shape into a single path would
-			// union them under the nonzero rule and fill the holes of a ring or a
-			// glyph with cut-outs.
-			for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
-				if (!(shape->flags & NSVG_FLAGS_VISIBLE) || !shape->paths)
-					continue;
-				bool filled = shape->fill.type != NSVG_PAINT_NONE;
-				bool stroked = shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0.f;
-				if (!filled && !stroked)
-					continue;
-
-				nvgBeginPath(vg);
-				for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
-					const float* pts = sp->pts;
-					nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
-					for (int i = 1; i + 2 < sp->npts; i += 3) {
-						const float* c = &pts[i * 2];
-						nvgBezierTo(vg,
-							gx + (c[0] - ox) * scale, gy + (c[1] - oy) * scale,
-							gx + (c[2] - ox) * scale, gy + (c[3] - oy) * scale,
-							gx + (c[4] - ox) * scale, gy + (c[5] - oy) * scale);
-					}
-					nvgClosePath(vg);
-				}
-				if (filled) {
-					nvgFillColor(vg, col);
-					nvgFill(vg);
-				}
-				if (stroked) {
-					nvgStrokeColor(vg, col);
-					nvgStrokeWidth(vg, std::max(shape->strokeWidth * scale, 0.5f));
-					nvgStroke(vg);
-				}
-			}
+			float dx = px + (s - dw) * 0.5f;
+			float dy = py + (s - dh) * 0.5f;
+			nvgBeginPath(vg);
+			nvgRect(vg, dx, dy, dw, dh);
+			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, dw, dh, 0.f, cs->texHandle, 1.f));
+			nvgFill(vg);
 		}
 	}
+	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
 	nvgRestore(vg);
 }
 
