@@ -53,8 +53,15 @@ static const float CV_RANGES[5][2] = {
 	{-1.f, 1.f},    // -1V / +1V
 };
 
+/**
+	Rack puts one 15 px rail at the top of each 380 px row and the modules fill
+	the remaining 365 px. Measured from screenshots against the module grid:
+	rail 305 -> module 308 ... module 669 -> rail 671. Skipping a band at the
+	bottom as well left a 15 px strip of Rack's own background uncovered in the
+	middle of every row.
+	*/
 static const float RAIL_TOP = 15.f;
-static const float RAIL_BOTTOM = 15.f;
+static const float RAIL_BOTTOM = 0.f;
 /** The painter's box is huge so its clip box is always the visible area. */
 static const float BG_EXTENT = 100000.f;
 
