@@ -1152,6 +1152,49 @@ struct RackBackgroundPainter : widget::Widget {
 
 /* ---------------------------------------------------------------- widget */
 
+/** Panel button that switches the whole backdrop on and off, tinted with the pattern colour. */
+struct ActiveToggleButton : widget::OpaqueWidget {
+	SqueegeeBackground* module = nullptr;
+
+	void draw(const DrawArgs& args) override {
+		if (!module)
+			return;
+		NVGcolor fg = module->patternColor();
+		bool on = module->active;
+
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.f, 0.f, box.size.x, box.size.y, 3.f);
+		nvgFillColor(args.vg, nvgRGBAf(fg.r, fg.g, fg.b, on ? 0.85f : 0.18f));
+		nvgFill(args.vg);
+
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f, 3.f);
+		nvgStrokeWidth(args.vg, 1.f);
+		nvgStrokeColor(args.vg, nvgRGBAf(fg.r, fg.g, fg.b, on ? 1.f : 0.45f));
+		nvgStroke(args.vg);
+
+		// Text in whichever of black/white reads against the fill.
+		float luminance = 0.299f * fg.r + 0.587f * fg.g + 0.114f * fg.b;
+		NVGcolor text = (on && luminance > 0.5f) ? nvgRGBf(0.08f, 0.08f, 0.08f)
+			: nvgRGBf(0.92f, 0.92f, 0.92f);
+		nvgFontFaceId(args.vg, APP->window->uiFont->handle);
+		nvgFontSize(args.vg, 8.f);
+		nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		nvgFillColor(args.vg, text);
+		nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, on ? "ON" : "OFF", NULL);
+	}
+
+	void onButton(const ButtonEvent& e) override {
+		OpaqueWidget::onButton(e);
+		if (!module)
+			return;
+		if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {
+			module->active = !module->active;
+			e.consume(this);
+		}
+	}
+};
+
 struct SqueegeeBackgroundWidget : ModuleWidget {
 	RackBackgroundPainter* painter = nullptr;
 
@@ -1174,6 +1217,13 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 		addParam(createParamCentered<RoundSmallBlackKnob>(Vec(cx, knobY + stepY * 3.f), module, FG_PARAM));
 		addInput(createInputCentered<PJ301MPort>(Vec(cx, knobY + stepY * 3.f + 34.f), module, FG_INPUT));
+
+		// On/off button under the last control, in the pattern colour.
+		ActiveToggleButton* toggle = new ActiveToggleButton;
+		toggle->module = module;
+		toggle->box.size = Vec(box.size.x - 16.f, 14.f);
+		toggle->box.pos = Vec(8.f, knobY + stepY * 3.f + 34.f + 18.f);
+		addChild(toggle);
 	}
 
 	~SqueegeeBackgroundWidget() override {
