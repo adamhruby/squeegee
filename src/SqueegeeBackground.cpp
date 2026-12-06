@@ -1031,7 +1031,14 @@ struct RackBackgroundPainter : widget::Widget {
 
 		bool drawn = false;
 
-		if (module->cacheEnabled) {
+		// The cache is only worth having while the pattern geometry stands still.
+		// A CV into Size or Spacing changes it every frame, so the module would
+		// rebuild the texture just as often as it draws — twice the work and a
+		// stutter each time. Draw straight instead while those inputs are live.
+		bool geometryLive = module->inputs[SIZE_INPUT].isConnected()
+			|| module->inputs[SPACING_INPUT].isConnected();
+
+		if (module->cacheEnabled && !geometryLive) {
 			// Geometry key: everything that changes the shapes. Colour is not in it.
 			std::string key = string::f("%d|%d|%d|%d|%s|%.1f|%.1f|%.1f|%.1f",
 				module->patternId, module->spacing, module->size, module->modeId,
@@ -1042,12 +1049,12 @@ struct RackBackgroundPainter : widget::Widget {
 				stableFrames = 0;
 				stale = true;
 			}
-			else if (stableFrames < 8) {
-				// Still moving (CV on Size/Spacing): draw directly, no cache cost.
+			else if (stableFrames < 30) {
+				// Still moving (a knob being dragged): draw directly, no cache cost.
 				stableFrames++;
 			}
 
-			if (stableFrames >= 8) {
+			if (stableFrames >= 30) {
 				if (!cache) {
 					cache = new PatternCache;
 					cache->dirtyOnSubpixelChange = false;
@@ -1316,6 +1323,8 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
 		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
 			m->paintCached ? "cached" : "direct", m->cacheRenders)));
+		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()))
+			menu->addChild(createMenuLabel("Cache idle: Size/Spacing are CV-driven"));
 
 		// CV input range: how volts map onto each parameter's full range
 		menu->addChild(new ui::MenuSeparator);
