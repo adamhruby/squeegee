@@ -15,6 +15,8 @@ Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop*
 
 ![Squeegee Typo](demo/Squeegee_Typo.png)
 
+Demo patch: `demo/Squeegee_Typo_Demo.vcv` (the layout in the screenshot above).
+
 | Property | Values |
 |---|---|
 | Width | **Slim 1 HP**, **Mid 2 HP**, **Fat 4 HP**, **Mega 8 HP** (default), **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
@@ -107,7 +109,13 @@ preview of what it does).
 
 ![Squeegee Backdrop](demo/Squeegee_Backdrop.png)
 
-Demo patches: `demo/squeegee-backdrop-demo.vcv`, `demo/Squeegee_Label_Demo_01.vcv`.
+Demo: [Backdrop basic](https://www.youtube.com/watch?v=gBCfYjZ-DEk) ·
+[Backdrop acid, flashing colours](https://www.youtube.com/watch?v=5MGq_TVO9_o)
+
+[![Squeegee Backdrop — demo](https://img.youtube.com/vi/gBCfYjZ-DEk/0.jpg)](https://www.youtube.com/watch?v=gBCfYjZ-DEk)
+[![Squeegee Backdrop — acid demo](https://img.youtube.com/vi/5MGq_TVO9_o/0.jpg)](https://www.youtube.com/watch?v=5MGq_TVO9_o)
+
+Demo patches: `demo/squeegee-backdrop-demo.vcv`, `demo/Squeegee_Typo_Demo.vcv`.
 
 | Property | Values |
 |---|---|
