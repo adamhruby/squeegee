@@ -545,6 +545,37 @@ struct SqueegeeLabelField : ui::TextField {
 		return L.crossStart + L.fs * 0.5f + (float) i * L.lh;
 	}
 
+	/**
+	 * Line that owns byte offset `c`. Line ranges are not contiguous: the spaces
+	 * a wrap breaks on, and the newline itself, belong to no line. Picking the
+	 * last line that starts at or before `c` keeps the caret on the line the
+	 * user is actually typing in instead of falling back to the first one.
+	 */
+	static int lineIndexOf(const std::vector<LabelLine>& lines, int c) {
+		int idx = 0;
+		for (int i = 0; i < (int) lines.size(); i++) {
+			if (c >= lines[i].start)
+				idx = i;
+		}
+		return idx;
+	}
+
+	/** Nearest byte column in `line` to pixel offset `x` from its start. */
+	int columnAtPixel(const std::string& line, float x, NVGcontext* vg) const {
+		int best = 0;
+		float bestDist = std::fabs(x);
+		for (int col = 1; col <= (int) line.size(); col++) {
+			if (col < (int) line.size() && ((unsigned char) line[col] & 0xC0) == 0x80)
+				continue;
+			float d = std::fabs(measure(line.substr(0, col), vg) - x);
+			if (d < bestDist) {
+				bestDist = d;
+				best = col;
+			}
+		}
+		return best;
+	}
+
 	/* -------------------------------------------------------------- events */
 
 	void step() override {
@@ -591,6 +622,17 @@ struct SqueegeeLabelField : ui::TextField {
 				return;
 			}
 
+			// Up/Down/Home/End must follow the *visual* lines. Rack's own handlers
+			// walk newline-delimited lines, which in wrapped text means line 0 only:
+			// pressing Up there dropped the caret at the end of the first line.
+			if (e.key == GLFW_KEY_UP || e.key == GLFW_KEY_DOWN
+					|| e.key == GLFW_KEY_HOME || e.key == GLFW_KEY_END) {
+				if ((e.mods & ~GLFW_MOD_SHIFT) == 0 && moveByVisualLine(e)) {
+					e.consume(this);
+					return;
+				}
+			}
+
 			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) {
 				module->label = text;
 				APP->event->setSelectedWidget(NULL);
@@ -599,6 +641,51 @@ struct SqueegeeLabelField : ui::TextField {
 			}
 		}
 		ui::TextField::onSelectKey(e);
+	}
+
+	/** Moves the caret one visual line up/down, or to the line's ends. */
+	bool moveByVisualLine(const SelectKeyEvent& e) {
+		if (!module || !APP->window)
+			return false;
+		NVGcontext* vg = APP->window->vg;
+		std::shared_ptr<Font> font = APP->window->loadFont(asset::plugin(pluginInstance, module->fontPath()));
+		if (!vg || !font)
+			return false;
+
+		Layout L = computeLayout(vg, font);
+		int n = (int) L.lines.size();
+		if (n <= 1)
+			return false;   // a single visual line: Rack's own logic is correct
+
+		int c = clampInt(cursor, 0, (int) text.size());
+		int ci = lineIndexOf(L.lines, c);
+		const LabelLine& ln = L.lines[ci];
+		int col = clampInt(c - ln.start, 0, ln.len);
+		bool extend = (e.mods & GLFW_MOD_SHIFT) != 0;
+
+		if (e.key == GLFW_KEY_HOME) {
+			cursor = ln.start;
+			if (!extend)
+				selection = cursor;
+			return true;
+		}
+		if (e.key == GLFW_KEY_END) {
+			cursor = ln.start + ln.len;
+			if (!extend)
+				selection = cursor;
+			return true;
+		}
+
+		// Keep the pixel column across the jump, like any text editor.
+		float x = measure(text.substr(ln.start, col), vg);
+		int target = clampInt(ci + (e.key == GLFW_KEY_UP ? -1 : 1), 0, n - 1);
+		const LabelLine& tl = L.lines[target];
+		std::string tgt = text.substr(tl.start, tl.len);
+		float tx = clamp(x, 0.f, measure(tgt, vg));
+		cursor = tl.start + columnAtPixel(tgt, tx, vg);
+		if (!extend)
+			selection = cursor;
+		return true;
 	}
 
 	/** Maps a click position to a byte offset in the text. */
@@ -626,27 +713,22 @@ struct SqueegeeLabelField : ui::TextField {
 
 		Layout L = computeLayout(vg, font);
 		int n = std::max((int) L.lines.size(), 1);
-		int i = (int) std::floor((ly - L.crossStart) / std::max(L.lh, 1.f));
-		i = clampInt(i, 0, n - 1);
 
-		const LabelLine& ln = L.lines[i];
-		std::string full = text.substr(ln.start, ln.len);
-		float wFull = measure(full, vg);
-		float target = lx - lineStartX(wFull);
-
-		int best = 0;
-		float bestDist = std::fabs(target);
-		for (int col = 1; col <= ln.len; col++) {
-			// Do not split a UTF-8 sequence.
-			if (col < ln.len && ((unsigned char) full[col] & 0xC0) == 0x80)
-				continue;
-			float d = std::fabs(measure(full.substr(0, col), vg) - target);
+		// Nearest line centre: tolerant of clicks above/below the block and of
+		// rounding, where floor((ly - crossStart) / lh) can land a line off.
+		int i = 0;
+		float bestDist = 1e30f;
+		for (int k = 0; k < n; k++) {
+			float d = std::fabs(ly - lineCentreY(L, k));
 			if (d < bestDist) {
 				bestDist = d;
-				best = col;
+				i = k;
 			}
 		}
-		return ln.start + best;
+
+		const LabelLine& ln = L.lines[i];
+		float target = lx - lineStartX(measure(text.substr(ln.start, ln.len), vg));
+		return ln.start + columnAtPixel(text.substr(ln.start, ln.len), target, vg);
 	}
 
 	/* ---------------------------------------------------------------- draw */
@@ -728,14 +810,7 @@ struct SqueegeeLabelField : ui::TextField {
 		// Caret.
 		if (focused) {
 			int c = clampInt(cursor, 0, textLen);
-			int ci = 0;
-			for (int i = 0; i < n; i++) {
-				const LabelLine& ln = L.lines[i];
-				if (c >= ln.start && c <= ln.start + ln.len) {
-					ci = i;
-					break;
-				}
-			}
+			int ci = lineIndexOf(L.lines, c);
 			const LabelLine& ln = L.lines[ci];
 			int col = clampInt(c - ln.start, 0, ln.len);
 			std::string full = text.substr(ln.start, ln.len);
