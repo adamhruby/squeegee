@@ -9,7 +9,8 @@
 //   * iA Writer Duo S typeface (SIL OFL 1.1, bundled in res/fonts)
 //   * flat, borderless background: the whole Apple crayon box, palette order
 //   * same palette for the text colour (default: white on black)
-//   * widths Slim 1 / Mid 2 / Fat 4 / Mega 8 / Notes 16 HP, plus free resizing
+//   * widths Slim 1 / Mid 2 / Fat 4 / Mega 8 / Notes 16 / Duo 32 / Signpost 64 HP,
+//     plus free resizing between 1 and 64 HP
 //     by dragging the right edge
 //   * vertical (default) or horizontal with top/mid/bottom cross alignment,
 //     plus 180° rotation; horizontal wraps text and takes Enter as a newline
@@ -24,12 +25,15 @@ static const int WIDTH_MID = 2;
 static const int WIDTH_FAT = 4;
 static const int WIDTH_MEGA = 8;
 static const int WIDTH_NOTES = 16;
+static const int WIDTH_DUO = 32;
+static const int WIDTH_SIGNPOST = 64;
 static const int WIDTH_MIN = 1;
-static const int WIDTH_MAX = 16;
+static const int WIDTH_MAX = 64;
 /** Horizontal text needs room for wrapped lines. */
 static const int WIDTH_MIN_HORIZONTAL = 8;
-static const int NUM_WIDTH_PRESETS = 5;
-static const int WIDTH_PRESETS[NUM_WIDTH_PRESETS] = {WIDTH_SLIM, WIDTH_MID, WIDTH_FAT, WIDTH_MEGA, WIDTH_NOTES};
+static const int NUM_WIDTH_PRESETS = 7;
+static const int WIDTH_PRESETS[NUM_WIDTH_PRESETS] = {WIDTH_SLIM, WIDTH_MID, WIDTH_FAT, WIDTH_MEGA,
+	WIDTH_NOTES, WIDTH_DUO, WIDTH_SIGNPOST};
 
 static std::string widthPresetName(int hp) {
 	switch (hp) {
@@ -38,6 +42,8 @@ static std::string widthPresetName(int hp) {
 		case WIDTH_FAT: return "Fat (4 HP)";
 		case WIDTH_MEGA: return "Mega (8 HP)";
 		case WIDTH_NOTES: return "Notes (16 HP)";
+		case WIDTH_DUO: return "Duo (32 HP)";
+		case WIDTH_SIGNPOST: return "Signpost (64 HP)";
 		default: return string::f("%d HP", hp);
 	}
 }
@@ -54,7 +60,7 @@ struct SqueegeeLabel : Module {
 	};
 	enum AlignId { ALIGN_START, ALIGN_CENTER, ALIGN_END };
 
-	static const int NUM_FONT_SIZES = 10;
+	static const int NUM_FONT_SIZES = 15;
 	static const int FONT_SIZES[NUM_FONT_SIZES];
 
 	std::string label = "Label";
@@ -162,7 +168,7 @@ struct SqueegeeLabel : Module {
 
 		json_t* sizeJ = json_object_get(rootJ, "fontSize");
 		if (sizeJ)
-			fontSize = clampInt((int) json_integer_value(sizeJ), 6, 200);
+			fontSize = clampInt((int) json_integer_value(sizeJ), 6, 256);
 
 		json_t* boldJ = json_object_get(rootJ, "bold");
 		if (boldJ)
@@ -180,7 +186,8 @@ struct SqueegeeLabel : Module {
 	}
 };
 
-const int SqueegeeLabel::FONT_SIZES[SqueegeeLabel::NUM_FONT_SIZES] = {12, 16, 20, 24, 32, 40, 52, 64, 96, 112};
+const int SqueegeeLabel::FONT_SIZES[SqueegeeLabel::NUM_FONT_SIZES] = {12, 16, 20, 24, 32, 40, 52, 64,
+	96, 112, 128, 160, 192, 224, 256};
 
 
 /* ------------------------------------------------------- the text field --
@@ -437,7 +444,7 @@ struct SqueegeeLabelField : ui::TextField {
 	int maxLinesAllowed() const {
 		if (!module)
 			return 1;
-		float fs = (float) clampInt(module->fontSize, 6, 200);
+		float fs = (float) clampInt(module->fontSize, 6, 256);
 		float room = crossSize() * 0.96f / fs;
 		if (room <= 1.f)
 			return 1;
@@ -496,7 +503,7 @@ struct SqueegeeLabelField : ui::TextField {
 			return cache;
 		}
 
-		float requested = (float) clampInt(module ? module->fontSize : 32, 6, 200);
+		float requested = (float) clampInt(module ? module->fontSize : 32, 6, 256);
 		Layout best = layoutAt(vg, requested);
 
 		if (!fitsAt(vg, best)) {

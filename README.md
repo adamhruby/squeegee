@@ -14,8 +14,8 @@ Plugin se dvěma moduly:
 
 | Vlastnost | Hodnoty |
 |---|---|
-| Šířka | **Slim 1 HP**, **Mid 2 HP** (default), **Fat 4 HP**, **Mega 8 HP**, **Notes 16 HP** |
-| Šířka tažením | **pravý okraj** panelu, kroky po 1 HP, 1–16 HP (vertikální) / 8–16 HP (horizontální); levý okraj zůstává |
+| Šířka | **Slim 1 HP**, **Mid 2 HP** (default), **Fat 4 HP**, **Mega 8 HP**, **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
+| Šířka tažením | **pravý okraj** panelu, kroky po 1 HP, 1–64 HP (vertikální) / 8–64 HP (horizontální); levý okraj zůstává |
 | Pozadí | celý Apple crayon vzorník, 48 barev v pořadí vzorníku (default Black) |
 | Barva písma | stejná paleta (default White) |
 | Default | **Mid 2 HP, 32 px, Bold**, bílé písmo na čistě černém pozadí, zarovnání Start |
@@ -23,7 +23,7 @@ Plugin se dvěma moduly:
 | Orientace | Vertical (default, zdola nahoru) / Horizontal top / Horizontal mid / Horizontal bottom |
 | Rotace | **Rotate 180 (vertical)** — účaří na levé straně místo pravé |
 | Zarovnání | Start (default) / Centre / End — ve směru čtení |
-| Velikost | 12, 16, 20, 24, 32, 40, 52, 64, 96, 112 px |
+| Velikost | 12, 16, 20, 24, 32, 40, 52, 64, 96, 112, 128, 160, 192, 224, 256 px |
 | Vertikální mód | nulový padding, žádné zalamování; text se zmenší, když se nevejde; **Shift+Enter** přidá řádek, pokud je místo |
 | Horizontální mód | padding 16 px zleva, zprava a zespoda (shora 0), **automatické zalamování** řádků (měří se reálný řetězec, takže nikdy nepřeteče), **Enter = nový řádek**; písmo se zmenší až když je box plný — a jen na největší velikost, která se vejde |
 
