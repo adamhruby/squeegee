@@ -2,14 +2,15 @@
 #include "Logo.hpp"
 #include "Swatches.hpp"
 
-// Squeegee Label — a rewritable label for VCV Rack 2.
+// Squeegee Typo — a rewritable label for VCV Rack 2.
 //
 // Design goals (inspired by NYSTHI Label / LabelSlim, different visuals):
 //   * the panel itself is the text input — click it and type
 //   * iA Writer Duo S typeface (SIL OFL 1.1, bundled in res/fonts)
 //   * flat, borderless background: the whole Apple crayon box, palette order
 //   * same palette for the text colour (default: white on black)
-//   * widths Slim 1 / Mid 2 / Fat 4 / Mega 8 / Notes 16 HP, plus free resizing
+//   * widths Slim 1 / Mid 2 / Fat 4 / Mega 8 / Notes 16 / Duo 32 / Signpost 64 HP,
+//     plus free resizing between 1 and 64 HP
 //     by dragging the right edge
 //   * vertical (default) or horizontal with top/mid/bottom cross alignment,
 //     plus 180° rotation; horizontal wraps text and takes Enter as a newline
@@ -24,12 +25,17 @@ static const int WIDTH_MID = 2;
 static const int WIDTH_FAT = 4;
 static const int WIDTH_MEGA = 8;
 static const int WIDTH_NOTES = 16;
+static const int WIDTH_DUO = 32;
+static const int WIDTH_SIGNPOST = 64;
 static const int WIDTH_MIN = 1;
-static const int WIDTH_MAX = 16;
+static const int WIDTH_MAX = 64;
 /** Horizontal text needs room for wrapped lines. */
 static const int WIDTH_MIN_HORIZONTAL = 8;
-static const int NUM_WIDTH_PRESETS = 5;
-static const int WIDTH_PRESETS[NUM_WIDTH_PRESETS] = {WIDTH_SLIM, WIDTH_MID, WIDTH_FAT, WIDTH_MEGA, WIDTH_NOTES};
+/** Side padding of horizontal text, in px. The grip logo lines up with it. */
+static const float TEXT_PAD_X = 16.f;
+static const int NUM_WIDTH_PRESETS = 7;
+static const int WIDTH_PRESETS[NUM_WIDTH_PRESETS] = {WIDTH_SLIM, WIDTH_MID, WIDTH_FAT, WIDTH_MEGA,
+	WIDTH_NOTES, WIDTH_DUO, WIDTH_SIGNPOST};
 
 static std::string widthPresetName(int hp) {
 	switch (hp) {
@@ -38,6 +44,8 @@ static std::string widthPresetName(int hp) {
 		case WIDTH_FAT: return "Fat (4 HP)";
 		case WIDTH_MEGA: return "Mega (8 HP)";
 		case WIDTH_NOTES: return "Notes (16 HP)";
+		case WIDTH_DUO: return "Duo (32 HP)";
+		case WIDTH_SIGNPOST: return "Signpost (64 HP)";
 		default: return string::f("%d HP", hp);
 	}
 }
@@ -54,20 +62,20 @@ struct SqueegeeLabel : Module {
 	};
 	enum AlignId { ALIGN_START, ALIGN_CENTER, ALIGN_END };
 
-	static const int NUM_FONT_SIZES = 10;
+	static const int NUM_FONT_SIZES = 15;
 	static const int FONT_SIZES[NUM_FONT_SIZES];
 
-	std::string label = "Label";
+	std::string label = "Typo";
 	/** Panel width in HP. */
-	int widthHP = WIDTH_MID;
-	int bgId = SWATCH_BLACK;
-	int fgId = SWATCH_WHITE;
+	int widthHP = WIDTH_MEGA;
+	int bgId = findSwatch(0x531b93);      // Eggplant
+	int fgId = findSwatch(0xff2f92);      // Strawberry
 	int orientationId = ORIENT_VERTICAL;
-	int fontSize = 32;
+	int fontSize = 64;
 	bool bold = true;
-	int alignId = ALIGN_START;
+	int alignId = ALIGN_END;
 	/** Turn the text 180°: the baseline sits on the left instead of the right. */
-	bool flip = false;
+	bool flip = true;
 
 	/** Set when the text was changed from outside the text field (patch/preset load). */
 	bool textDirty = false;
@@ -162,7 +170,7 @@ struct SqueegeeLabel : Module {
 
 		json_t* sizeJ = json_object_get(rootJ, "fontSize");
 		if (sizeJ)
-			fontSize = clampInt((int) json_integer_value(sizeJ), 6, 200);
+			fontSize = clampInt((int) json_integer_value(sizeJ), 6, 256);
 
 		json_t* boldJ = json_object_get(rootJ, "bold");
 		if (boldJ)
@@ -180,7 +188,8 @@ struct SqueegeeLabel : Module {
 	}
 };
 
-const int SqueegeeLabel::FONT_SIZES[SqueegeeLabel::NUM_FONT_SIZES] = {12, 16, 20, 24, 32, 40, 52, 64, 96, 112};
+const int SqueegeeLabel::FONT_SIZES[SqueegeeLabel::NUM_FONT_SIZES] = {12, 16, 20, 24, 32, 40, 52, 64,
+	96, 112, 128, 160, 192, 224, 256};
 
 
 /* ------------------------------------------------------- the text field --
@@ -264,7 +273,7 @@ struct SqueegeeLabelField : ui::TextField {
 			float side = (module && module->widthHP >= 2) ? 1.f : 0.f;
 			return {side, side, 0.f, 16.f};
 		}
-		return {16.f, 16.f, 0.f, 16.f};
+		return {TEXT_PAD_X, TEXT_PAD_X, 0.f, 16.f};
 	}
 
 	float areaW() const {
@@ -437,7 +446,7 @@ struct SqueegeeLabelField : ui::TextField {
 	int maxLinesAllowed() const {
 		if (!module)
 			return 1;
-		float fs = (float) clampInt(module->fontSize, 6, 200);
+		float fs = (float) clampInt(module->fontSize, 6, 256);
 		float room = crossSize() * 0.96f / fs;
 		if (room <= 1.f)
 			return 1;
@@ -496,7 +505,7 @@ struct SqueegeeLabelField : ui::TextField {
 			return cache;
 		}
 
-		float requested = (float) clampInt(module ? module->fontSize : 32, 6, 200);
+		float requested = (float) clampInt(module ? module->fontSize : 32, 6, 256);
 		Layout best = layoutAt(vg, requested);
 
 		if (!fitsAt(vg, best)) {
@@ -536,6 +545,37 @@ struct SqueegeeLabelField : ui::TextField {
 
 	float lineCentreY(const Layout& L, int i) const {
 		return L.crossStart + L.fs * 0.5f + (float) i * L.lh;
+	}
+
+	/**
+	 * Line that owns byte offset `c`. Line ranges are not contiguous: the spaces
+	 * a wrap breaks on, and the newline itself, belong to no line. Picking the
+	 * last line that starts at or before `c` keeps the caret on the line the
+	 * user is actually typing in instead of falling back to the first one.
+	 */
+	static int lineIndexOf(const std::vector<LabelLine>& lines, int c) {
+		int idx = 0;
+		for (int i = 0; i < (int) lines.size(); i++) {
+			if (c >= lines[i].start)
+				idx = i;
+		}
+		return idx;
+	}
+
+	/** Nearest byte column in `line` to pixel offset `x` from its start. */
+	int columnAtPixel(const std::string& line, float x, NVGcontext* vg) const {
+		int best = 0;
+		float bestDist = std::fabs(x);
+		for (int col = 1; col <= (int) line.size(); col++) {
+			if (col < (int) line.size() && ((unsigned char) line[col] & 0xC0) == 0x80)
+				continue;
+			float d = std::fabs(measure(line.substr(0, col), vg) - x);
+			if (d < bestDist) {
+				bestDist = d;
+				best = col;
+			}
+		}
+		return best;
 	}
 
 	/* -------------------------------------------------------------- events */
@@ -584,6 +624,17 @@ struct SqueegeeLabelField : ui::TextField {
 				return;
 			}
 
+			// Up/Down/Home/End must follow the *visual* lines. Rack's own handlers
+			// walk newline-delimited lines, which in wrapped text means line 0 only:
+			// pressing Up there dropped the caret at the end of the first line.
+			if (e.key == GLFW_KEY_UP || e.key == GLFW_KEY_DOWN
+					|| e.key == GLFW_KEY_HOME || e.key == GLFW_KEY_END) {
+				if ((e.mods & ~GLFW_MOD_SHIFT) == 0 && moveByVisualLine(e)) {
+					e.consume(this);
+					return;
+				}
+			}
+
 			if (e.isKeyCommand(GLFW_KEY_ESCAPE)) {
 				module->label = text;
 				APP->event->setSelectedWidget(NULL);
@@ -592,6 +643,51 @@ struct SqueegeeLabelField : ui::TextField {
 			}
 		}
 		ui::TextField::onSelectKey(e);
+	}
+
+	/** Moves the caret one visual line up/down, or to the line's ends. */
+	bool moveByVisualLine(const SelectKeyEvent& e) {
+		if (!module || !APP->window)
+			return false;
+		NVGcontext* vg = APP->window->vg;
+		std::shared_ptr<Font> font = APP->window->loadFont(asset::plugin(pluginInstance, module->fontPath()));
+		if (!vg || !font)
+			return false;
+
+		Layout L = computeLayout(vg, font);
+		int n = (int) L.lines.size();
+		if (n <= 1)
+			return false;   // a single visual line: Rack's own logic is correct
+
+		int c = clampInt(cursor, 0, (int) text.size());
+		int ci = lineIndexOf(L.lines, c);
+		const LabelLine& ln = L.lines[ci];
+		int col = clampInt(c - ln.start, 0, ln.len);
+		bool extend = (e.mods & GLFW_MOD_SHIFT) != 0;
+
+		if (e.key == GLFW_KEY_HOME) {
+			cursor = ln.start;
+			if (!extend)
+				selection = cursor;
+			return true;
+		}
+		if (e.key == GLFW_KEY_END) {
+			cursor = ln.start + ln.len;
+			if (!extend)
+				selection = cursor;
+			return true;
+		}
+
+		// Keep the pixel column across the jump, like any text editor.
+		float x = measure(text.substr(ln.start, col), vg);
+		int target = clampInt(ci + (e.key == GLFW_KEY_UP ? -1 : 1), 0, n - 1);
+		const LabelLine& tl = L.lines[target];
+		std::string tgt = text.substr(tl.start, tl.len);
+		float tx = clamp(x, 0.f, measure(tgt, vg));
+		cursor = tl.start + columnAtPixel(tgt, tx, vg);
+		if (!extend)
+			selection = cursor;
+		return true;
 	}
 
 	/** Maps a click position to a byte offset in the text. */
@@ -619,27 +715,22 @@ struct SqueegeeLabelField : ui::TextField {
 
 		Layout L = computeLayout(vg, font);
 		int n = std::max((int) L.lines.size(), 1);
-		int i = (int) std::floor((ly - L.crossStart) / std::max(L.lh, 1.f));
-		i = clampInt(i, 0, n - 1);
 
-		const LabelLine& ln = L.lines[i];
-		std::string full = text.substr(ln.start, ln.len);
-		float wFull = measure(full, vg);
-		float target = lx - lineStartX(wFull);
-
-		int best = 0;
-		float bestDist = std::fabs(target);
-		for (int col = 1; col <= ln.len; col++) {
-			// Do not split a UTF-8 sequence.
-			if (col < ln.len && ((unsigned char) full[col] & 0xC0) == 0x80)
-				continue;
-			float d = std::fabs(measure(full.substr(0, col), vg) - target);
+		// Nearest line centre: tolerant of clicks above/below the block and of
+		// rounding, where floor((ly - crossStart) / lh) can land a line off.
+		int i = 0;
+		float bestDist = 1e30f;
+		for (int k = 0; k < n; k++) {
+			float d = std::fabs(ly - lineCentreY(L, k));
 			if (d < bestDist) {
 				bestDist = d;
-				best = col;
+				i = k;
 			}
 		}
-		return ln.start + best;
+
+		const LabelLine& ln = L.lines[i];
+		float target = lx - lineStartX(measure(text.substr(ln.start, ln.len), vg));
+		return ln.start + columnAtPixel(text.substr(ln.start, ln.len), target, vg);
 	}
 
 	/* ---------------------------------------------------------------- draw */
@@ -721,14 +812,7 @@ struct SqueegeeLabelField : ui::TextField {
 		// Caret.
 		if (focused) {
 			int c = clampInt(cursor, 0, textLen);
-			int ci = 0;
-			for (int i = 0; i < n; i++) {
-				const LabelLine& ln = L.lines[i];
-				if (c >= ln.start && c <= ln.start + ln.len) {
-					ci = i;
-					break;
-				}
-			}
+			int ci = lineIndexOf(L.lines, c);
 			const LabelLine& ln = L.lines[ci];
 			int col = clampInt(c - ln.start, 0, ln.len);
 			std::string full = text.substr(ln.start, ln.len);
@@ -809,6 +893,12 @@ struct SqueegeeLabelResizeHandle : widget::OpaqueWidget {
 
 /* ---------------------------------------------------------------- widget */
 
+/** Rack builds the browser preview with a NULL module, so draw the defaults. */
+static SqueegeeLabel* labelPreviewModule() {
+	static SqueegeeLabel* inst = new SqueegeeLabel;
+	return inst;
+}
+
 struct SqueegeeLabelWidget : ModuleWidget {
 	/** Height of the strip at the top that drags the module instead of typing. */
 	static constexpr float GRIP_H = 32.f;
@@ -827,15 +917,13 @@ struct SqueegeeLabelWidget : ModuleWidget {
 	SqueegeeLabelWidget(SqueegeeLabel* module) {
 		setModule(module);
 
-		int hp = module ? module->widthHP : WIDTH_MID;
-		box.size = Vec(SqueegeeLabel::widthPx(hp), RACK_GRID_HEIGHT);
+		SqueegeeLabel* view = module ? module : labelPreviewModule();
+		box.size = Vec(SqueegeeLabel::widthPx(view->widthHP), RACK_GRID_HEIGHT);
 
 		field = new SqueegeeLabelField;
-		field->module = module;
-		if (module) {
-			field->text = module->label;
-			field->cursor = field->selection = (int) field->text.size();
-		}
+		field->module = view;
+		field->text = view->label;
+		field->cursor = field->selection = (int) field->text.size();
 		addChild(field);
 
 		// Invisible resize strip on the right edge, added last so it is on top.
@@ -877,15 +965,31 @@ struct SqueegeeLabelWidget : ModuleWidget {
 	}
 
 	/** Semi-transparent, single-colour Squeegee logo in the grip strip. */
-	void drawGripLogo(NVGcontext* vg, NVGcolor col) {
-		// Always 16 px, GRIP_LOGO_PAD_TOP below the top edge, horizontally centred.
+	void drawGripLogo(NVGcontext* vg, SqueegeeLabel* m) {
+		NVGcolor col = m->fgColor();
 		col.a = GRIP_LOGO_ALPHA;
-		drawSqueegeeLogo(vg, box.size.x * 0.5f, GRIP_LOGO_PAD_TOP + GRIP_LOGO_SIZE * 0.5f,
-			GRIP_LOGO_SIZE, col);
+
+		// Vertically: always 16 px, GRIP_LOGO_PAD_TOP below the top edge.
+		// Horizontally: vertical text keeps it centred; horizontal text aligns it
+		// with the text edge, padding included (Start -> left, End -> right).
+		float half = GRIP_LOGO_SIZE * 0.5f;
+		float cx = box.size.x * 0.5f;
+		if (m->horizontal()) {
+			if (m->alignId == SqueegeeLabel::ALIGN_START)
+				cx = TEXT_PAD_X + half;
+			else if (m->alignId == SqueegeeLabel::ALIGN_END)
+				cx = box.size.x - TEXT_PAD_X - half;
+		}
+		// Never let the logo hang out of a very narrow panel.
+		cx = clamp(cx, half, std::max(half, box.size.x - half));
+
+		drawSqueegeeLogo(vg, cx, GRIP_LOGO_PAD_TOP + half, GRIP_LOGO_SIZE, col);
 	}
 
 	void draw(const DrawArgs& args) override {
 		SqueegeeLabel* m = getModule<SqueegeeLabel>();
+		if (!m)
+			m = labelPreviewModule();
 		NVGcontext* vg = args.vg;
 
 		// Flat, borderless background.
@@ -895,7 +999,7 @@ struct SqueegeeLabelWidget : ModuleWidget {
 		nvgFill(vg);
 
 		if (m)
-			drawGripLogo(vg, m->fgColor());
+			drawGripLogo(vg, m);
 
 		ModuleWidget::draw(args);
 	}
@@ -985,16 +1089,16 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			m->label = "";
 			m->textDirty = true;
 		}));
-		menu->addChild(createMenuItem("Reset to defaults", "white on black, Mid, Bold 32", [=]() {
-			m->label = "Label";
-			m->widthHP = WIDTH_MID;
-			m->bgId = SWATCH_BLACK;
-			m->fgId = SWATCH_WHITE;
+		menu->addChild(createMenuItem("Reset to defaults", "Strawberry on Eggplant, Mega, Bold 64", [=]() {
+			m->label = "Typo";
+			m->widthHP = WIDTH_MEGA;
+			m->bgId = findSwatch(0x531b93);
+			m->fgId = findSwatch(0xff2f92);
 			m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
-			m->fontSize = 32;
+			m->fontSize = 64;
 			m->bold = true;
-			m->alignId = SqueegeeLabel::ALIGN_START;
-			m->flip = false;
+			m->alignId = SqueegeeLabel::ALIGN_END;
+			m->flip = true;
 			m->textDirty = true;
 		}));
 	}
@@ -1010,4 +1114,4 @@ constexpr float SqueegeeLabelWidget::GRIP_LOGO_PAD_TOP;
 } // namespace squeegee
 
 
-Model* modelSqueegeeLabel = createModel<squeegee::SqueegeeLabel, squeegee::SqueegeeLabelWidget>("SqueegeeLabel");
+Model* modelSqueegeeLabel = createModel<squeegee::SqueegeeLabel, squeegee::SqueegeeLabelWidget>("Typo");
