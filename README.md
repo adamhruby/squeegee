@@ -114,7 +114,8 @@ Demo: [Backdrop basic](https://www.youtube.com/watch?v=gBCfYjZ-DEk) ·
 [![Squeegee Backdrop — demo](https://img.youtube.com/vi/gBCfYjZ-DEk/0.jpg)](https://www.youtube.com/watch?v=gBCfYjZ-DEk)
 [![Squeegee Backdrop — acid demo](https://img.youtube.com/vi/5MGq_TVO9_o/0.jpg)](https://www.youtube.com/watch?v=5MGq_TVO9_o)
 
-Demo patch files are in `demo/`.
+Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop-Demo.vcv`
+(Backdrop driven by an LFO).
 
 | Property | Values |
 |---|---|
