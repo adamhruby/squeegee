@@ -449,6 +449,8 @@ struct CustomSymbol {
 	NSVGimage* image = NULL;
 	float bounds[4] = {0.f, 0.f, 0.f, 0.f};   // minX, minY, maxX, maxY
 	time_t mtime = 0;
+	int shapes = 0;
+	int paths = 0;
 };
 
 static std::map<std::string, CustomSymbol> customSymbols;
@@ -475,8 +477,12 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 
 	// Tight bounds of the artwork, so symbols with padding still fill their glyph box.
 	float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
+	cs.shapes = 0;
+	cs.paths = 0;
 	for (NSVGshape* shape = cs.image->shapes; shape; shape = shape->next) {
+		cs.shapes++;
 		for (NSVGpath* path2 = shape->paths; path2; path2 = path2->next) {
+			cs.paths++;
 			for (int i = 0; i < path2->npts; i++) {
 				minX = std::min(minX, path2->pts[i * 2]);
 				minY = std::min(minY, path2->pts[i * 2 + 1]);
@@ -491,6 +497,8 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 	cs.bounds[1] = minY;
 	cs.bounds[2] = maxX;
 	cs.bounds[3] = maxY;
+	INFO("Squeegee symbol %s: %d shapes, %d paths, %.1f x %.1f units",
+		path.c_str(), cs.shapes, cs.paths, maxX - minX, maxY - minY);
 	return &cs;
 }
 
@@ -992,6 +1000,16 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			if (m->patternId == PATTERN_CUSTOM)
 				m->patternId = PATTERN_SOLID;
 		}));
+		if (!m->svgPath.empty()) {
+			// What the loader actually made of the file, so a "nothing shows up"
+			// report is one glance instead of a guess.
+			CustomSymbol* cs = loadCustomSymbol(m->svgPath);
+			if (cs)
+				menu->addChild(createMenuLabel(string::f("Symbol: %d shapes, %d paths, %.0f px",
+					cs->shapes, cs->paths, (float) m->size)));
+			else
+				menu->addChild(createMenuLabel("Symbol: could not be parsed"));
+		}
 	}
 };
 
