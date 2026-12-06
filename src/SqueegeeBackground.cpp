@@ -222,6 +222,11 @@ struct SqueegeeBackground : Module {
 	/** Index into CV_RANGES: how incoming volts are scaled onto a parameter's range. */
 	int cvRangeId = 0;
 	bool active = true;
+	/** Draw the pattern through a cached texture instead of rebuilding it. */
+	bool cacheEnabled = true;
+	/** Smoothed paint time of the rack painter, shown in the menu. */
+	float paintMs = 0.f;
+	bool paintCached = false;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
@@ -315,6 +320,7 @@ struct SqueegeeBackground : Module {
 		json_object_set_new(rootJ, "size", json_integer(size));
 		json_object_set_new(rootJ, "mode", json_integer(modeId));
 		json_object_set_new(rootJ, "cvRange", json_integer(cvRangeId));
+		json_object_set_new(rootJ, "cache", json_boolean(cacheEnabled));
 		json_object_set_new(rootJ, "active", json_boolean(active));
 		json_object_set_new(rootJ, "svgPath", json_string(svgPath.c_str()));
 		return rootJ;
@@ -353,6 +359,9 @@ struct SqueegeeBackground : Module {
 		json_t* activeJ = json_object_get(rootJ, "active");
 		if (activeJ)
 			active = json_boolean_value(activeJ);
+		json_t* cacheJ = json_object_get(rootJ, "cache");
+		if (cacheJ)
+			cacheEnabled = json_boolean_value(cacheJ);
 		json_t* svgPathJ = json_object_get(rootJ, "svgPath");
 		if (svgPathJ && json_is_string(svgPathJ))
 			svgPath = json_string_value(svgPathJ);
@@ -696,21 +705,25 @@ static void drawRasterPattern(NVGcontext* vg, const RasterPattern& def,
 
 /** Fills `rect` with the background colour plus the chosen pattern. */
 static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
-		float x, float y, float w, float h) {
+		float x, float y, float w, float h,
+		bool withBackground = true, bool overrideColour = false,
+		NVGcolor colour = nvgRGBA(0, 0, 0, 0)) {
 	if (w <= 0.f || h <= 0.f)
 		return;
 
 	nvgSave(vg);
 	nvgScissor(vg, x, y, w, h);
 
-	nvgBeginPath(vg);
-	nvgRect(vg, x, y, w, h);
-	nvgFillColor(vg, m->bgColor());
-	nvgFill(vg);
+	if (withBackground) {
+		nvgBeginPath(vg);
+		nvgRect(vg, x, y, w, h);
+		nvgFillColor(vg, m->bgColor());
+		nvgFill(vg);
+	}
 
 	float s = std::max((float) m->spacing, 4.f);
 	float size = std::max((float) m->size, 0.5f);
-	NVGcolor pc = m->patternColor();
+	NVGcolor pc = overrideColour ? colour : m->patternColor();
 
 	if (m->patternId == PATTERN_CUSTOM) {
 		drawCustomSymbol(vg, m->svgPath, x, y, w, h, s, size, pc);
@@ -781,6 +794,58 @@ static void drawBackgroundArea(NVGcontext* vg, SqueegeeBackground* m,
 
 struct SqueegeeBackgroundWidget;
 
+/** Pattern-only layer, rendered into the cache in white; tinted at blit time. */
+struct PatternLayer : widget::Widget {
+	SqueegeeBackground* module = nullptr;
+	/** Rack coordinates of this layer's local origin, so patterns stay anchored. */
+	double originX = 0.0;
+	double originY = 0.0;
+
+	void draw(const DrawArgs& args) override {
+		if (!module)
+			return;
+		nvgSave(args.vg);
+		nvgTranslate(args.vg, (float) -originX, (float) -originY);
+		drawBackgroundArea(args.vg, module, (float) originX, (float) originY,
+			box.size.x, box.size.y, false, true, nvgRGBf(1.f, 1.f, 1.f));
+		nvgRestore(args.vg);
+	}
+};
+
+/**
+	A texture cache for the pattern. Only the geometry lives in it — the pattern is
+	drawn white and tinted when it is blitted, so changing Background or Pattern
+	colour never costs a re-render, no matter how fast the CV moves.
+	*/
+struct PatternCache : widget::FramebufferWidget {
+	PatternLayer* layer = nullptr;
+	/** Only the painter ever draws it; the widget tree calls this and leaves. */
+	bool manualDraw = false;
+
+	PatternCache() {
+		layer = new PatternLayer;
+		addChild(layer);
+	}
+
+	void draw(const DrawArgs& args) override {
+		if (!manualDraw)
+			return;
+		FramebufferWidget::draw(args);
+	}
+
+	void setRect(SqueegeeBackground* m, const math::Rect& r) {
+		layer->module = m;
+		layer->originX = r.pos.x;
+		layer->originY = r.pos.y;
+		layer->box.pos = Vec(0.f, 0.f);
+		layer->box.size = r.size;
+		// The framebuffer lives at the painter's origin; the caller translates the
+		// NanoVG context to the visible rect before drawing it.
+		box.pos = Vec(0.f, 0.f);
+		box.size = r.size;
+	}
+};
+
 struct RackBackgroundPainter : widget::Widget {
 	SqueegeeBackground* module = nullptr;
 	/** The module widget that owns us; it is told if the rack deletes us first. */
@@ -788,16 +853,36 @@ struct RackBackgroundPainter : widget::Widget {
 
 	~RackBackgroundPainter() override;
 
-	void draw(const DrawArgs& args) override {
-		if (!module || !module->active)
-			return;
+	PatternCache* cache = nullptr;
+	std::string lastKey;
+	int stableFrames = 0;
+	bool stale = true;
 
-		const math::Rect& c = args.clipBox;
-		if (c.size.x <= 0.f || c.size.y <= 0.f)
-			return;
-
+	/** Background colour only, honouring the full-bleed / interior split. */
+	void fillBackground(NVGcontext* vg, const math::Rect& c) {
+		nvgBeginPath(vg);
 		if (module->modeId == MODE_FULL_BLEED) {
-			drawBackgroundArea(args.vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y);
+			nvgRect(vg, RECT_ARGS(c));
+		}
+		else {
+			float rowH = (float) RACK_GRID_HEIGHT;
+			int r0 = (int) std::floor(c.pos.y / rowH);
+			int r1 = (int) std::floor((c.pos.y + c.size.y) / rowH);
+			for (int r = r0; r <= r1; r++) {
+				float y0 = std::max(c.pos.y, (float) r * rowH + RAIL_TOP);
+				float y1 = std::min(c.pos.y + c.size.y, (float) (r + 1) * rowH - RAIL_BOTTOM);
+				if (y1 > y0)
+					nvgRect(vg, c.pos.x, y0, c.size.x, y1 - y0);
+			}
+		}
+		nvgFillColor(vg, module->bgColor());
+		nvgFill(vg);
+	}
+
+	/** Unecached path: identical to what the module did before the cache. */
+	void drawAreas(NVGcontext* vg, const math::Rect& c, bool withBackground) {
+		if (module->modeId == MODE_FULL_BLEED) {
+			drawBackgroundArea(vg, module, c.pos.x, c.pos.y, c.size.x, c.size.y, withBackground);
 			return;
 		}
 
@@ -812,8 +897,75 @@ struct RackBackgroundPainter : widget::Widget {
 			float y1 = std::min(c.pos.y + c.size.y, bottom);
 			if (y1 <= y0)
 				continue;
-			drawBackgroundArea(args.vg, module, c.pos.x, y0, c.size.x, y1 - y0);
+			drawBackgroundArea(vg, module, c.pos.x, y0, c.size.x, y1 - y0, withBackground);
 		}
+	}
+
+	void draw(const DrawArgs& args) override {
+		if (!module || !module->active)
+			return;
+
+		const math::Rect& c = args.clipBox;
+		if (c.size.x <= 0.f || c.size.y <= 0.f)
+			return;
+
+		double t0 = system::getTime();
+
+		// Background first, straight to the screen: a colour change is one fill.
+		fillBackground(args.vg, c);
+
+		bool drawn = false;
+
+		if (module->cacheEnabled) {
+			// Geometry key: everything that changes the shapes. Colour is not in it.
+			std::string key = string::f("%d|%d|%d|%d|%s|%.1f|%.1f|%.1f|%.1f",
+				module->patternId, module->spacing, module->size, module->modeId,
+				module->svgPath.c_str(), c.pos.x, c.pos.y, c.size.x, c.size.y);
+
+			if (key != lastKey) {
+				lastKey = key;
+				stableFrames = 0;
+				stale = true;
+			}
+			else if (stableFrames < 8) {
+				// Still moving (CV on Size/Spacing): draw directly, no cache cost.
+				stableFrames++;
+			}
+
+			if (stableFrames >= 8) {
+				if (!cache) {
+					cache = new PatternCache;
+					// A child, so it receives context-create/destroy events and can
+					// drop its GL texture; the tree's own draw call is ignored.
+					addChild(cache);
+				}
+				cache->setRect(module, c);
+				if (stale) {
+					cache->setDirty();
+					stale = false;
+				}
+				// Tint at blit time: the cached texture holds a white mask, so a
+				// colour change costs nothing beyond this fill.
+				DrawArgs cached = args;
+				cached.clipBox = math::Rect(Vec(0.f, 0.f), c.size);
+				nvgSave(args.vg);
+				nvgTranslate(args.vg, c.pos.x, c.pos.y);
+				nvgGlobalTint(args.vg, module->patternColor());
+				cache->manualDraw = true;
+				cache->draw(cached);
+				cache->manualDraw = false;
+				nvgGlobalTint(args.vg, nvgRGBf(1.f, 1.f, 1.f));
+				nvgRestore(args.vg);
+				drawn = true;
+			}
+		}
+
+		if (!drawn)
+			drawAreas(args.vg, c, false);   // background already filled above
+
+		float ms = (float) ((system::getTime() - t0) * 1000.0);
+		module->paintMs = module->paintMs * 0.9f + ms * 0.1f;
+		module->paintCached = drawn;
 	}
 };
 
@@ -1027,6 +1179,10 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		));
 
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
+			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
+		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s", m->paintMs,
+			m->paintCached ? "cached" : "direct")));
 
 		// CV input range: how volts map onto each parameter's full range
 		menu->addChild(new ui::MenuSeparator);
@@ -1089,6 +1245,8 @@ RackBackgroundPainter::~RackBackgroundPainter() {
 	// If the rack outlives the module widget, the widget must forget us.
 	if (owner)
 		owner->painter = nullptr;
+	// `cache` is a child widget, deleted with us by Widget's destructor.
+	cache = nullptr;
 }
 
 
