@@ -100,13 +100,15 @@ Modul 4 HP, který překreslí pozadí celého racku (a svůj panel kreslí jako
 |---|---|
 | Pozadí | celý Apple crayon vzorník, 48 barev (default Black) |
 | Vzor | Solid (default) / **Polka dots** / Stripes / Grid / **Hearts** / **Lips** (pusy) / **Starfield** — vektorové, seamless |
-| Vzor – rastr | **Brutalist**, **Houndstooth** (poměr 600:520), **Circles**, **Maze** — seamless dlaždice; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning** — samostatné motivy na půlkrokově posunuté mřížce (jako Polka dots). PNG v `res/patterns/*.png`, obarvené živě barvou vzoru; `Spacing` = rozteč, `Size` = šířka motivu v px (lineárně) |
+| Vzor – rastr | **Brutalist**, **Houndstooth** (poměr 600:520), **Circles**, **Maze** — seamless dlaždice; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — samostatné motivy na půlkrokově posunuté mřížce (jako Polka dots). PNG v `res/patterns/*.png`, obarvené živě barvou vzoru; `Spacing` = rozteč, `Size` = šířka motivu v px (lineárně) |
 | Barva vzoru | stejná paleta (default White) |
-| Vlastní symbol | Pravý klik → **Load symbol SVG...** — soubor se parsuje za běhu (nanosvg) a kreslí se jako půlkrokový motiv; barva, `Spacing` i `Size` platí; cesta se ukládá do patche, položka **Clear symbol** ji zapomene |
+| Vlastní symbol | Pravý klik → sekce dole: **Load symbol SVG...** — soubor se parsuje za běhu (nanosvg) a kreslí se jako půlkrokový motiv; barva, `Spacing` i `Size` platí; cesta se ukládá do patche, položka **Clear symbol** ji zapomene |
 | Spacing | 16 / 24 / 32 / 48 / 64 / 96 / 128 / 192 / 256 / 384 / 512 px |
 | Pattern size | 1 → 512 px (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512) — u puntíků poloměr, u srdíček/pus velikost, u pruhů/mřížky tloušťka, u motivů (F-hole, Mushroom, Star, Tree, Umbrella, Cloud, Lightning) šířka motivu v px — vše lineárně |
 | Režim | **Full bleed** (překryje i lišty) / **Interior** — lišty zůstanou: nemaluje se horních 15 px ani dolních 15 px každé 3U řady (`Rail.svg` má lištu přesně v prvních/posledních 15 px) |
 | Active | checkbox — vypne kreslení, když máš v patchi víc instancí |
+| Ovládání | pod sebou **4 potenciometry**: Size, Spacing, BG, FG — pod každým jack s CV (0–10 V) |
+| CV | 0–10 V pojede parametr přes celý rozsah: Size 1–512 px, Spacing 8–512 px, barvy 0–47 podle pořadí palety. Knob a CV se sčítají; knob na minimu = CV řídí celý rozsah |
 
 ### Jak to funguje (a proč je to „side-channel")
 
