@@ -1295,6 +1295,18 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		if (!m)
 			return;
 
+		// Off switch first, on its own, then everything else.
+		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
+
+		menu->addChild(new ui::MenuSeparator);
+		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
+			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
+		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
+			m->paintCached ? "cached" : "direct", m->cacheRenders)));
+		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()
+				|| m->inputs[BG_INPUT].isConnected() || m->inputs[FG_INPUT].isConnected()))
+			menu->addChild(createMenuLabel("Cache idle: a CV input is connected"));
+
 		menu->addChild(new ui::MenuSeparator);
 
 		// Background colour
@@ -1361,15 +1373,6 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			[=]() { return (size_t) m->modeId; },
 			[=](size_t i) { m->modeId = (int) i; }
 		));
-
-		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
-		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
-			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
-		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
-			m->paintCached ? "cached" : "direct", m->cacheRenders)));
-		if (m->cacheEnabled && (m->inputs[SIZE_INPUT].isConnected() || m->inputs[SPACING_INPUT].isConnected()
-				|| m->inputs[BG_INPUT].isConnected() || m->inputs[FG_INPUT].isConnected()))
-			menu->addChild(createMenuLabel("Cache idle: a CV input is connected"));
 
 		// CV input range: how volts map onto each parameter's full range
 		menu->addChild(new ui::MenuSeparator);
