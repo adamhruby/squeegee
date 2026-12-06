@@ -227,6 +227,8 @@ struct SqueegeeBackground : Module {
 	/** Smoothed paint time of the rack painter, shown in the menu. */
 	float paintMs = 0.f;
 	bool paintCached = false;
+	/** How many times the pattern texture was rebuilt, for diagnostics. */
+	int cacheRenders = 0;
 	/** Path of a user-supplied SVG symbol, used by PATTERN_CUSTOM. */
 	std::string svgPath;
 
@@ -926,6 +928,15 @@ struct PatternCache : widget::FramebufferWidget {
 	PatternLayer* layer = nullptr;
 	/** Only the painter ever draws it; the widget tree calls this and leaves. */
 	bool manualDraw = false;
+	/** Counts rebuilds, so a blink can be matched to a re-render. */
+	int renders = 0;
+	int fallbacks = 0;
+
+	void drawFramebuffer() override {
+		renders++;
+		INFO("Squeegee: pattern cache rebuild %d", renders);
+		FramebufferWidget::drawFramebuffer();
+	}
 
 	PatternCache() {
 		layer = new PatternLayer;
@@ -1040,6 +1051,7 @@ struct RackBackgroundPainter : widget::Widget {
 			if (stableFrames >= 8) {
 				if (!cache) {
 					cache = new PatternCache;
+					cache->dirtyOnSubpixelChange = false;
 					// A child, so it receives context-create/destroy events and can
 					// drop its GL texture; the tree's own draw call is ignored.
 					addChild(cache);
@@ -1059,6 +1071,16 @@ struct RackBackgroundPainter : widget::Widget {
 				cache->manualDraw = true;
 				cache->draw(cached);
 				cache->manualDraw = false;
+				// If the framebuffer could not be rendered this frame — context
+				// re-created, allocation failed, frame budget spent — there is no
+				// texture to blit. Draw the pattern directly instead of leaving the
+				// rack with a bare background for one frame, which reads as a blink.
+				drawn = cache->getImageHandle() >= 0;
+				if (!drawn) {
+					stale = true;
+					if (cache->fallbacks++ < 40)
+						INFO("Squeegee: no cache texture to blit, drawing direct (%d)", cache->fallbacks);
+				}
 				nvgGlobalTint(args.vg, nvgRGBf(1.f, 1.f, 1.f));
 				nvgRestore(args.vg);
 				drawn = true;
@@ -1071,6 +1093,8 @@ struct RackBackgroundPainter : widget::Widget {
 		float ms = (float) ((system::getTime() - t0) * 1000.0);
 		module->paintMs = module->paintMs * 0.9f + ms * 0.1f;
 		module->paintCached = drawn;
+		if (cache)
+			module->cacheRenders = cache->renders;
 	}
 };
 
@@ -1286,8 +1310,8 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		menu->addChild(createCheckMenuItem("Active", "", [=]() { return m->active; }, [=]() { m->active = !m->active; }));
 		menu->addChild(createCheckMenuItem("Cache background (B+)", "",
 			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
-		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s", m->paintMs,
-			m->paintCached ? "cached" : "direct")));
+		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d rebuilds", m->paintMs,
+			m->paintCached ? "cached" : "direct", m->cacheRenders)));
 
 		// CV input range: how volts map onto each parameter's full range
 		menu->addChild(new ui::MenuSeparator);
