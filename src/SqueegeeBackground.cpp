@@ -526,6 +526,9 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 	cs.bounds[2] = maxX;
 	cs.bounds[3] = maxY;
 
+	if (cs.shapes == 1 && cs.paths == 1)
+		return &cs;   // simple artwork is filled as paths, no texture needed
+
 	// Rasterise once, with nanosvg's own rasteriser: it is the only renderer here
 	// that honours the SVG's fill rules, so holes and negative space survive.
 	// Drawing the parsed paths in nanoVG instead fills every contour (nonzero),
@@ -642,6 +645,71 @@ static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, flo
 	float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col);
 
 /** Draws the user's SVG as a staggered lattice of glyphs, `size` px across. */
+/** True when the artwork is simple enough to fill as paths without losing holes. */
+static bool symbolIsVectorable(const CustomSymbol* cs) {
+	return cs && cs->shapes == 1 && cs->paths == 1;
+}
+
+/**
+	Vector path for artwork with a single filled contour: sharp at any zoom, and
+	there is no second contour that the nonzero rule could swallow.
+	*/
+static void drawSymbolVector(NVGcontext* vg, const CustomSymbol* cs,
+		float x, float y, float w, float h, float s, float size, NVGcolor col) {
+	float bw = cs->bounds[2] - cs->bounds[0];
+	float bh = cs->bounds[3] - cs->bounds[1];
+	float scale = std::max(size, 2.f) / std::max(bw, bh);
+	float gw = bw * scale;
+	float gh = bh * scale;
+	float ox = cs->bounds[0];
+	float oy = cs->bounds[1];
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+	float y0 = std::floor(y / s) * s;
+	for (float py = y0 - s; py < y + h; py += s) {
+		int row = (int) std::lround(py / s);
+		float shift = (row & 1) ? s * 0.5f : 0.f;
+		float pxStart = std::floor((x - shift) / s) * s + shift - s;
+		for (float px = pxStart; px < x + w; px += s) {
+			float gx = px + (s - gw) * 0.5f;
+			float gy = py + (s - gh) * 0.5f;
+			for (NSVGshape* shape = cs->image->shapes; shape; shape = shape->next) {
+				if (!(shape->flags & NSVG_FLAGS_VISIBLE) || !shape->paths)
+					continue;
+				bool filled = shape->fill.type != NSVG_PAINT_NONE;
+				bool stroked = shape->stroke.type != NSVG_PAINT_NONE && shape->strokeWidth > 0.f;
+				if (!filled && !stroked)
+					continue;
+
+				nvgBeginPath(vg);
+				for (NSVGpath* sp = shape->paths; sp; sp = sp->next) {
+					const float* pts = sp->pts;
+					nvgMoveTo(vg, gx + (pts[0] - ox) * scale, gy + (pts[1] - oy) * scale);
+					for (int i = 1; i + 2 < sp->npts; i += 3) {
+						const float* c = &pts[i * 2];
+						nvgBezierTo(vg,
+							gx + (c[0] - ox) * scale, gy + (c[1] - oy) * scale,
+							gx + (c[2] - ox) * scale, gy + (c[3] - oy) * scale,
+							gx + (c[4] - ox) * scale, gy + (c[5] - oy) * scale);
+					}
+					nvgClosePath(vg);
+				}
+				if (filled) {
+					nvgFillColor(vg, col);
+					nvgFill(vg);
+				}
+				if (stroked) {
+					nvgStrokeColor(vg, col);
+					nvgStrokeWidth(vg, std::max(shape->strokeWidth * scale, 0.5f));
+					nvgStroke(vg);
+				}
+			}
+		}
+	}
+	nvgRestore(vg);
+}
+
 static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
 	if (isRasterFile(path)) {
@@ -657,7 +725,18 @@ static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 	}
 
 	CustomSymbol* cs = loadCustomSymbol(path);
-	if (!cs || cs->texW <= 0 || cs->texData.empty())
+	if (!cs)
+		return;
+
+	// Auto: one contour means paths can be filled directly (sharp at any zoom);
+	// anything with inner contours must go through the rasteriser, because nanoVG
+	// would fill the holes as well.
+	if (symbolIsVectorable(cs)) {
+		drawSymbolVector(vg, cs, x, y, w, h, s, size, col);
+		return;
+	}
+
+	if (cs->texW <= 0 || cs->texData.empty())
 		return;
 
 	if (cs->texHandle < 0 || cs->texCtx != vg) {
@@ -1234,8 +1313,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		// Custom symbol (own section at the bottom)
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Load symbol (SVG or PNG)...", m->svgPath.empty() ? "" : fileLabel(m->svgPath), [=]() {
+			// No commas in the label: Rack's osdialog asserts if one appears there.
 			osdialog_filters* filters = osdialog_filters_parse(
-				"Images (.svg, .png, .jpg):svg,png,jpg,jpeg");
+				"Images (.svg .png .jpg):svg,png,jpg,jpeg");
 			char* picked = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
 			osdialog_filters_free(filters);
 			if (picked) {
@@ -1264,8 +1344,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			else {
 				CustomSymbol* cs = loadCustomSymbol(m->svgPath);
 				if (cs)
-					menu->addChild(createMenuLabel(string::f("Symbol: %d shapes, %d paths, %.0f px",
-						cs->shapes, cs->paths, (float) m->size)));
+					menu->addChild(createMenuLabel(string::f("Symbol: %d shapes, %d paths — %s, %.0f px",
+						cs->shapes, cs->paths,
+						symbolIsVectorable(cs) ? "vector" : "raster", (float) m->size)));
 				else
 					menu->addChild(createMenuLabel("Symbol: could not be parsed"));
 			}
