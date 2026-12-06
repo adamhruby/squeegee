@@ -253,7 +253,8 @@ struct SqueegeeBackground : Module {
 	std::string svgPath;
 
 	SqueegeeBackground() {
-		config(NUM_PARAMS, NUM_INPUTS, NUM_LIGHTS, 0);
+		// config(numParams, numInputs, numOutputs, numLights) — lights are the 4th.
+		config(NUM_PARAMS, NUM_INPUTS, 0, NUM_LIGHTS);
 
 		configParam(SIZE_PARAM, SIZE_LO, SIZE_HI, size, "Pattern size", " px");
 		configParam(SPACING_PARAM, SPACING_LO, SPACING_HI, spacing, "Pattern spacing", " px");
