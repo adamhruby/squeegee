@@ -564,6 +564,78 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 	return &cs;
 }
 
+/** A loaded pattern texture, cached so the draw path does no lookups. */
+struct TileImage {
+	int handle = -1;
+	NVGcontext* ctx = NULL;
+	float aspect = 1.f;
+};
+
+static std::map<std::string, TileImage> tileImages;
+
+static const TileImage* cacheImage(NVGcontext* vg, const std::string& path) {
+	auto it = tileImages.find(path);
+	if (it != tileImages.end() && it->second.ctx == vg && it->second.handle > 0)
+		return &it->second;
+
+	std::shared_ptr<Image> image = APP->window->loadImage(path);
+	if (!image || image->handle <= 0)
+		return NULL;
+
+	TileImage& t = tileImages[path];
+	t.handle = image->handle;
+	t.ctx = vg;
+	int iw = 1, ih = 1;
+	nvgImageSize(vg, t.handle, &iw, &ih);
+	t.aspect = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
+	return &t;
+}
+
+/**
+	Per-cell variant, used when the glyph size and the lattice pitch differ. A
+	texture can only repeat at its own size, so a glyph smaller than its cell
+	needs one fill per cell — this is the expensive path, kept for Size control.
+	*/
+static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
+		float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col) {
+	if (handle <= 0 || cellW <= 0.f || cellH <= 0.f)
+		return;
+
+	nvgSave(vg);
+	nvgScissor(vg, x, y, w, h);
+	nvgGlobalTint(vg, col);
+	float y0 = std::floor(y / cellH) * cellH;
+	for (float py = y0 - cellH; py < y + h; py += cellH) {
+		int row = (int) std::lround(py / cellH);
+		float shift = (stagger && (row & 1)) ? cellW * 0.5f : 0.f;
+		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
+		for (float px = pxStart; px < x + w; px += cellW) {
+			float dx = px + (cellW - drawW) * 0.5f;
+			float dy = py + (cellH - drawH) * 0.5f;
+			nvgBeginPath(vg);
+			nvgRect(vg, dx, dy, drawW, drawH);
+			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, handle, 1.f));
+			nvgFill(vg);
+		}
+	}
+	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
+	nvgRestore(vg);
+}
+
+/** True for files the image loader handles, so SVG parsing is skipped. */
+static bool isRasterFile(const std::string& path) {
+	std::string p = string::lowercase(path);
+	auto endsWith = [&](const char* ext) {
+		size_t n = std::strlen(ext);
+		return p.size() >= n && p.compare(p.size() - n, n, ext) == 0;
+	};
+	return endsWith(".png") || endsWith(".jpg") || endsWith(".jpeg");
+}
+
+static const TileImage* tileImage(NVGcontext* vg, const char* path) {
+	return cacheImage(vg, asset::plugin(pluginInstance, path));
+}
+
 static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, float h,
 	float cellW, float cellH, bool stagger, NVGcolor col);
 static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
@@ -572,6 +644,18 @@ static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, flo
 /** Draws the user's SVG as a staggered lattice of glyphs, `size` px across. */
 static void drawCustomSymbol(NVGcontext* vg, const std::string& path,
 		float x, float y, float w, float h, float s, float size, NVGcolor col) {
+	if (isRasterFile(path)) {
+		// A bitmap already carries its own colours: draw it as it is, no tint,
+		// only scaled by Size and pitched by Spacing like any other glyph.
+		const TileImage* img = cacheImage(vg, path);
+		if (!img)
+			return;
+		float glyph = std::max(size, 2.f);
+		drawCells(vg, img->handle, x, y, w, h, s, s, glyph, glyph * img->aspect,
+			true, nvgRGBf(1.f, 1.f, 1.f));
+		return;
+	}
+
 	CustomSymbol* cs = loadCustomSymbol(path);
 	if (!cs || cs->texW <= 0 || cs->texData.empty())
 		return;
@@ -618,64 +702,6 @@ static void drawTiled(NVGcontext* vg, int handle, float x, float y, float w, flo
 		nvgRect(vg, x, py, w, cellH);
 		nvgFillPaint(vg, nvgImagePattern(vg, dx, py, cellW, cellH, 0.f, handle, 1.f));
 		nvgFill(vg);
-	}
-	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
-	nvgRestore(vg);
-}
-
-/** A loaded pattern texture, cached so the draw path does no lookups. */
-struct TileImage {
-	int handle = -1;
-	NVGcontext* ctx = NULL;
-	float aspect = 1.f;
-};
-
-static std::map<std::string, TileImage> tileImages;
-
-static const TileImage* tileImage(NVGcontext* vg, const char* path) {
-	auto it = tileImages.find(path);
-	if (it != tileImages.end() && it->second.ctx == vg && it->second.handle > 0)
-		return &it->second;
-
-	std::shared_ptr<Image> image = APP->window->loadImage(asset::plugin(pluginInstance, path));
-	if (!image || image->handle <= 0)
-		return NULL;
-
-	TileImage& t = tileImages[path];
-	t.handle = image->handle;
-	t.ctx = vg;
-	int iw = 1, ih = 1;
-	nvgImageSize(vg, t.handle, &iw, &ih);
-	t.aspect = (iw > 0 && ih > 0) ? (float) ih / (float) iw : 1.f;
-	return &t;
-}
-
-/**
-	Per-cell variant, used when the glyph size and the lattice pitch differ. A
-	texture can only repeat at its own size, so a glyph smaller than its cell
-	needs one fill per cell — this is the expensive path, kept for Size control.
-	*/
-static void drawCells(NVGcontext* vg, int handle, float x, float y, float w, float h,
-		float cellW, float cellH, float drawW, float drawH, bool stagger, NVGcolor col) {
-	if (handle <= 0 || cellW <= 0.f || cellH <= 0.f)
-		return;
-
-	nvgSave(vg);
-	nvgScissor(vg, x, y, w, h);
-	nvgGlobalTint(vg, col);
-	float y0 = std::floor(y / cellH) * cellH;
-	for (float py = y0 - cellH; py < y + h; py += cellH) {
-		int row = (int) std::lround(py / cellH);
-		float shift = (stagger && (row & 1)) ? cellW * 0.5f : 0.f;
-		float pxStart = std::floor((x - shift) / cellW) * cellW + shift - cellW;
-		for (float px = pxStart; px < x + w; px += cellW) {
-			float dx = px + (cellW - drawW) * 0.5f;
-			float dy = py + (cellH - drawH) * 0.5f;
-			nvgBeginPath(vg);
-			nvgRect(vg, dx, dy, drawW, drawH);
-			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, drawW, drawH, 0.f, handle, 1.f));
-			nvgFill(vg);
-		}
 	}
 	nvgGlobalTint(vg, nvgRGBf(1.f, 1.f, 1.f));
 	nvgRestore(vg);
@@ -1207,8 +1233,9 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 		// Custom symbol (own section at the bottom)
 		menu->addChild(new ui::MenuSeparator);
-		menu->addChild(createMenuItem("Load symbol SVG...", m->svgPath.empty() ? "" : fileLabel(m->svgPath), [=]() {
-			osdialog_filters* filters = osdialog_filters_parse("SVG:svg");
+		menu->addChild(createMenuItem("Load symbol (SVG or PNG)...", m->svgPath.empty() ? "" : fileLabel(m->svgPath), [=]() {
+			osdialog_filters* filters = osdialog_filters_parse(
+				"Images (.svg, .png, .jpg):svg,png,jpg,jpeg");
 			char* picked = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
 			osdialog_filters_free(filters);
 			if (picked) {
@@ -1230,12 +1257,18 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		if (!m->svgPath.empty()) {
 			// What the loader actually made of the file, so a "nothing shows up"
 			// report is one glance instead of a guess.
-			CustomSymbol* cs = loadCustomSymbol(m->svgPath);
-			if (cs)
-				menu->addChild(createMenuLabel(string::f("Symbol: %d shapes, %d paths, %.0f px",
-					cs->shapes, cs->paths, (float) m->size)));
-			else
-				menu->addChild(createMenuLabel("Symbol: could not be parsed"));
+			if (isRasterFile(m->svgPath)) {
+				menu->addChild(createMenuLabel(string::f("Symbol: bitmap, %.0f px, own colours",
+					(float) m->size)));
+			}
+			else {
+				CustomSymbol* cs = loadCustomSymbol(m->svgPath);
+				if (cs)
+					menu->addChild(createMenuLabel(string::f("Symbol: %d shapes, %d paths, %.0f px",
+						cs->shapes, cs->paths, (float) m->size)));
+				else
+					menu->addChild(createMenuLabel("Symbol: could not be parsed"));
+			}
 		}
 	}
 };
