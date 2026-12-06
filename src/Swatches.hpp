@@ -1,4 +1,4 @@
-// Apple's classic crayon box, shared by every Squeegee module.
+// The classic crayon palette, shared by every Squeegee module.
 //
 // The order is the palette order: the two neutrals first, then the box itself.
 // Licorice and Snow are the same colours as Black and White, so they are merged

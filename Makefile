@@ -1,11 +1,12 @@
-# Squeegee Label — VCV Rack 2 plugin
+# Squeegee — VCV Rack 2 plugin
 #
 # Build:
-#   make            # compile plugin.dylib
-#   make dist       # package dist/Squeegee-2.1.0-mac-arm64.vcvplugin
-#   make install    # copy the package into ~/Library/Application Support/Rack2/plugins-mac-arm64
+#   make            # compile the plugin library
+#   make dist       # package dist/Squeegee-<version>-<os>-<cpu>.vcvplugin
+#   make install    # copy the package into the Rack2 user folder
 
-RACK_DIR ?= /Users/adamhruby/Code/VCV/Rack-SDK
+# The Rack SDK next to this folder by default; override with make RACK_DIR=...
+RACK_DIR ?= ../Rack-SDK
 
 FLAGS +=
 CFLAGS +=
@@ -15,7 +16,14 @@ LDFLAGS +=
 # Every .cpp in src/ is compiled into the plugin.
 SOURCES += $(wildcard src/*.cpp)
 
-# Ship the module manifest and the assets (fonts, panels).
+# Ship the assets (fonts, patterns, logo) and the licence; plugin.mk adds plugin.json.
 DISTRIBUTABLES += res
+DISTRIBUTABLES += $(wildcard LICENSE*)
 
 include $(RACK_DIR)/plugin.mk
+
+# Backdrop calls a few OpenGL 1.1 functions directly (glGetIntegerv, glViewport).
+# On Windows they live in opengl32.dll, which plugin.mk does not link by itself.
+ifdef ARCH_WIN
+	LDFLAGS += -lopengl32
+endif

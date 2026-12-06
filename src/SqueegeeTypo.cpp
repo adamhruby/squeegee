@@ -4,10 +4,10 @@
 
 // Squeegee Typo — a rewritable label for VCV Rack 2.
 //
-// Design goals (inspired by NYSTHI Label / LabelSlim, different visuals):
+// Design goals (inspired by the NYSTHI Label / LabelSlim modules, with different visuals):
 //   * the panel itself is the text input — click it and type
 //   * iA Writer Duo S typeface (SIL OFL 1.1, bundled in res/fonts)
-//   * flat, borderless background: the whole Apple crayon box, palette order
+//   * flat, borderless background: the whole crayon box, palette order
 //   * same palette for the text colour (default: white on black)
 //   * widths Slim 1 / Mid 2 / Fat 4 / Mega 8 / Notes 16 / Duo 32 / Signpost 64 HP,
 //     plus free resizing between 1 and 64 HP

@@ -5,15 +5,18 @@
   "brand": "Squeegee",
   "license": "MIT",
   "author": "Adam Hruby",
+  "authorEmail": "squeegeesus@gmail.com",
   "authorUrl": "https://github.com/adamhruby",
   "pluginUrl": "https://github.com/adamhruby/squeegee",
+  "manualUrl": "https://github.com/adamhruby/squeegee#readme",
   "sourceUrl": "https://github.com/adamhruby/squeegee",
+  "changelogUrl": "https://github.com/adamhruby/squeegee/blob/main/CHANGELOG.md",
   "description": "Typographic labels, blank panels and a patterned rack backdrop for VCV Rack",
   "modules": [
     {
       "slug": "Typo",
       "name": "Typo",
-      "description": "Rewritable label: type straight into the panel. iA Writer Duo S, Apple crayon palette, 1-64 HP, vertical or horizontal.",
+      "description": "Rewritable label: type straight into the panel. iA Writer Duo S, crayon palette, 1-64 HP, vertical or horizontal.",
       "tags": [
         "Utility"
       ],
@@ -22,7 +25,7 @@
     {
       "slug": "Blank",
       "name": "Blank",
-      "description": "Blank panel in any Apple crayon colour, freely resizable from 1 HP to 100 HP.",
+      "description": "Blank panel in any crayon colour, freely resizable from 1 HP to 100 HP.",
       "tags": [
         "Blank",
         "Utility"
@@ -32,7 +35,7 @@
     {
       "slug": "Backdrop",
       "name": "Backdrop",
-      "description": "Repaints the whole rack background: Apple crayon colours plus tile and symbol patterns, CV-controlled, full bleed or interior.",
+      "description": "Repaints the whole rack background: crayon colours plus tile and symbol patterns, CV-controlled, full bleed or interior.",
       "tags": [
         "Visual",
         "Utility"

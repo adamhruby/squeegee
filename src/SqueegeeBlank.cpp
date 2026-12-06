@@ -3,7 +3,7 @@
 
 // Squeegee Blank — an empty panel for filling gaps in a patch.
 //
-//   * flat, borderless background from the shared Apple crayon palette
+//   * flat, borderless background from the shared crayon palette
 //   * no logo, no text, no ports: the whole panel drags the module
 //   * freely resizable by dragging the right edge, 1 HP .. BLANK_MAX_HP
 

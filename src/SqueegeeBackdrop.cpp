@@ -8,7 +8,8 @@
 #include <vector>
 #include <window/Svg.hpp>
 #include <app/ParamWidget.hpp>
-#define NANOSVG_IMPLEMENTATION
+// The SVG parser (nsvgParse) comes from libRack, which already compiles
+// nanosvg; only the rasterizer, which Rack does not ship, is compiled here.
 #include <nanosvg.h>
 #define NANOSVGRAST_IMPLEMENTATION
 #include <nanosvgrast.h>
@@ -550,11 +551,52 @@ static void drawStars(NVGcontext* vg, float x, float y, float w, float h,
 
 /* ------------------------------------------------ custom user SVG symbol */
 
+/* ------------------------------------------------------------ file access --
+ * Paths are UTF-8 everywhere in Rack. On Windows the narrow stat() and fopen()
+ * read them in the ANSI code page, so a user folder with diacritics (also the
+ * plugin's own folder under such a user) would fail to load. Files are read
+ * through Rack's system::readFile and decoded from memory instead.
+ */
+
+/** Largest file Backdrop reads (a symbol SVG or a pattern image). */
+static const int64_t FILE_MAX_BYTES = 64 << 20;
+
+/** Size and modification time of a file; false when it does not exist. */
+static bool fileStat(const std::string& path, int64_t* size, int64_t* mtime) {
+#if defined _WIN32
+	struct _stat64 st;
+	if (_wstat64(string::UTF8toUTF16(path).c_str(), &st) != 0)
+		return false;
+#else
+	struct stat st;
+	if (stat(path.c_str(), &st) != 0)
+		return false;
+#endif
+	if (size)
+		*size = (int64_t) st.st_size;
+	if (mtime)
+		*mtime = (int64_t) st.st_mtime;
+	return true;
+}
+
+/** The whole file, or an empty buffer when it is missing, unreadable or too big. */
+static std::vector<uint8_t> readSmallFile(const std::string& path) {
+	int64_t size = 0;
+	if (!fileStat(path, &size, NULL) || size <= 0 || size > FILE_MAX_BYTES)
+		return std::vector<uint8_t>();
+	try {
+		return system::readFile(path);
+	}
+	catch (std::exception& e) {
+		return std::vector<uint8_t>();
+	}
+}
+
 /** Parsed user symbol, cached per path and re-parsed when the file changes. */
 struct CustomSymbol {
 	NSVGimage* image = NULL;
 	float bounds[4] = {0.f, 0.f, 0.f, 0.f};   // minX, minY, maxX, maxY
-	time_t mtime = 0;
+	int64_t mtime = 0;
 	int shapes = 0;
 	int paths = 0;
 	/** True once the current file version was parsed (successfully or not). */
@@ -613,8 +655,8 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 		return cs.valid ? &cs : NULL;
 	cs.checkedAt = now;
 
-	struct stat st;
-	if (stat(path.c_str(), &st) != 0) {
+	int64_t mtime = 0;
+	if (!fileStat(path, NULL, &mtime)) {
 		// Gone: drop it, and parse again if it comes back.
 		if (cs.parsed) {
 			resetCustomSymbol(cs);
@@ -624,15 +666,20 @@ static CustomSymbol* loadCustomSymbol(const std::string& path) {
 		return NULL;
 	}
 
-	if (cs.parsed && cs.mtime == st.st_mtime)
+	if (cs.parsed && cs.mtime == mtime)
 		return cs.valid ? &cs : NULL;
 
 	resetCustomSymbol(cs);
 	cs.parsed = true;
-	cs.mtime = st.st_mtime;
+	cs.mtime = mtime;
 	cs.generation++;
 
-	cs.image = nsvgParseFromFile(path.c_str(), "px", 96.f);
+	// nsvgParse wants a writable, NUL-terminated buffer.
+	std::vector<uint8_t> svg = readSmallFile(path);
+	if (!svg.empty()) {
+		svg.push_back('\0');
+		cs.image = nsvgParse((char*) svg.data(), "px", 96.f);
+	}
 	if (!cs.image) {
 		WARN("Squeegee symbol %s could not be parsed", path.c_str());
 		return NULL;
@@ -753,8 +800,9 @@ static const TileImage* cacheImage(const std::string& path) {
 	t.ctx = vg;
 	t.handle = -1;
 
+	std::vector<uint8_t> file = readSmallFile(path);
 	int w = 0, h = 0, comp = 0;
-	if (!stbi_info(path.c_str(), &w, &h, &comp)) {
+	if (file.empty() || !stbi_info_from_memory(file.data(), (int) file.size(), &w, &h, &comp)) {
 		WARN("Squeegee could not read image %s", path.c_str());
 		return NULL;
 	}
@@ -762,7 +810,7 @@ static const TileImage* cacheImage(const std::string& path) {
 		WARN("Squeegee image %s is %d x %d px, over the %d px limit", path.c_str(), w, h, IMAGE_MAX_PX);
 		return NULL;
 	}
-	unsigned char* px = stbi_load(path.c_str(), &w, &h, &comp, 4);
+	unsigned char* px = stbi_load_from_memory(file.data(), (int) file.size(), &w, &h, &comp, 4);
 	if (!px) {
 		WARN("Squeegee could not decode image %s", path.c_str());
 		return NULL;

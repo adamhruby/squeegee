@@ -3,7 +3,7 @@
 Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop**.
 
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
-  (in the spirit of NYSTHI Label / LabelSlim, different visuals), lots of colours.
+  (inspired by the NYSTHI Label / LabelSlim modules, with different visuals), lots of colours.
 * **Squeegee Blank** (`Blank`) — a truly blank panel in any palette colour, freely
   resizable from 1 to 100 HP (either edge), no logo.
 * **Squeegee Backdrop** (`Backdrop`) — repaints the **whole rack background**:
@@ -20,7 +20,7 @@ Demo patch: `demo/Squeegee_Typo_Demo.vcv` (the layout in the screenshot above).
 |---|---|
 | Width | **Slim 1 HP**, **Mid 2 HP**, **Fat 4 HP**, **Mega 8 HP** (default), **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
 | Width by dragging | the **right edge** of the panel, 1 HP steps, 1–64 HP (vertical) / 8–64 HP (horizontal); the left edge stays put |
-| Background | the whole Apple crayon palette, 48 colours in palette order (default **Eggplant**) |
+| Background | the whole crayon palette, 48 colours in palette order (default **Eggplant**) |
 | Text colour | same palette (default **Strawberry**) |
 | Shipping defaults | **Mega 8 HP, 64 px, Bold**, vertical, baseline on the right, aligned to the bottom, text “Typo” |
 | Typeface | iA Writer Duo S Regular / Bold (SIL OFL 1.1, bundled) |
@@ -53,7 +53,7 @@ reopened patch shows exactly what you typed.
    colour, Spacing, Pattern size, Mode, Active, CV input range, Reset to defaults,
    and a separate section at the bottom for loading your own SVG symbol.
 
-## Palette — the whole Apple crayon box in palette order (sRGB)
+## Palette — the whole crayon box in palette order (sRGB)
 
 | Name | Hex | Name | Hex |
 |---|---|---|---|
@@ -92,7 +92,7 @@ A blank panel to fill gaps in a patch. No ports, no text, no logo.
 
 | Property | Values |
 |---|---|
-| Background | the whole Apple crayon palette, 48 colours (default **Eggplant**) |
+| Background | the whole crayon palette, 48 colours (default **Eggplant**) |
 | Width | 1–100 HP, default 8 HP |
 | Resizing | drag either edge (5 px invisible zone), 1 HP steps |
 | Menu | `Background` only (colours carry a colour dot) |
@@ -119,7 +119,7 @@ Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop
 
 | Property | Values |
 |---|---|
-| Background | the whole Apple crayon palette, 48 colours (default **Eggplant**) |
+| Background | the whole crayon palette, 48 colours (default **Eggplant**) |
 | Vector patterns | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Starfield** — seamless |
 | Raster patterns | **Brutalist**, **Houndstooth** (600:520), **Circles**, **Maze** — seamless tiles; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — single motifs on a half-step staggered lattice (like Polka dots). PNGs in `res/patterns/*.png`, tinted live with the pattern colour; `Spacing` is the pitch, `Size` the motif width in px (linear) |
 | Pattern colour | same palette (default **Strawberry**) |
@@ -201,8 +201,8 @@ tar --zstd -xf dist/Squeegee-2.1.0-mac-arm64.vcvplugin \
     -C "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
-Package contents: `plugin.dylib`, `plugin.json`, `res/fonts/iAWriterDuoS-*.ttf`,
-`res/fonts/iAWriterDuo-LICENSE.md` and `res/patterns/*.png`.
+Package contents: `plugin.dylib`, `plugin.json`, `LICENSE.txt`, `res/fonts/iAWriterDuoS-*.ttf`,
+`res/fonts/iAWriterDuo-LICENSE.md`, `res/patterns/*.png` and `res/logo/`.
 
 ### Uninstall
 
@@ -225,12 +225,19 @@ make dist       # dist/Squeegee-2.1.0-mac-arm64.vcvplugin
 make install    # straight into the Rack2 user folder
 ```
 
-`RACK_DIR` defaults to `~/Code/VCV/Rack-SDK` in the `Makefile`; override it with
+`RACK_DIR` defaults to `../Rack-SDK` (next to this folder) in the `Makefile`; override it with
 `make RACK_DIR=/path/to/Rack-SDK`.
 
-Dependencies: `jq`, `make`, Apple clang (Command Line Tools), `zstd`.
+Dependencies: `jq`, `make`, clang (Xcode Command Line Tools), `zstd`.
 `plugin.json` is the required manifest (slug, version, license, author, modules);
 Rack 2.6 registers modules from it.
+
+### Linux, Windows and Intel Macs
+
+Every push to GitHub builds the plugin for `lin-x64`, `win-x64`, `mac-x64` and
+`mac-arm64` (`.github/workflows/build.yml`), with the official Rack SDK and each
+platform's own compiler. The packages are attached to the run as artifacts
+(Actions tab → the run → Artifacts); nothing is published.
 
 ## Project structure
 
@@ -245,7 +252,7 @@ squeegee/
 │   ├── SqueegeeBlank.cpp       # Blank: module + widget + two resize handles
 │   ├── SqueegeeBackdrop.cpp    # Backdrop: module + rack painter + patterns
 │   ├── Logo.hpp                # shared logo drawing (nanoVG paths)
-│   ├── Swatches.hpp            # shared Apple crayon palette (48 colours)
+│   ├── Swatches.hpp            # shared crayon palette (48 colours)
 │   └── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
 ├── res/fonts/                  # iA Writer Duo S Regular + Bold + OFL licence
 ├── res/logo/                   # squeegee_S-01.svg (logo source)
@@ -310,3 +317,9 @@ The bundled `.ttf` files are unmodified; if you ever modify or subset them, rena
 them — “iA Writer” is a reserved font name.
 
 The plugin source is **MIT** — see `LICENSE.txt`.
+
+## Artwork
+
+The Squeegee logo (`res/logo/`) and the raster pattern tiles (`res/patterns/`) are
+original artwork made for this plugin, drawn by the author or generated with AI
+tools. They are distributed under the same MIT licence as the source.
