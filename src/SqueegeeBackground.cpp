@@ -926,8 +926,8 @@ struct PatternLayer : widget::Widget {
 	*/
 struct PatternCache : widget::FramebufferWidget {
 	PatternLayer* layer = nullptr;
-	/** Only the painter ever draws it; the widget tree calls this and leaves. */
-	bool manualDraw = false;
+	/** The painter blits the texture itself; the tree must never draw it. */
+	bool treeDraw = false;
 	/** Counts rebuilds, so a blink can be matched to a re-render. */
 	int renders = 0;
 	int fallbacks = 0;
@@ -944,9 +944,8 @@ struct PatternCache : widget::FramebufferWidget {
 	}
 
 	void draw(const DrawArgs& args) override {
-		if (!manualDraw)
-			return;
-		FramebufferWidget::draw(args);
+		if (treeDraw)
+			FramebufferWidget::draw(args);
 	}
 
 	void setRect(SqueegeeBackground* m, const math::Rect& r) {
@@ -1057,33 +1056,38 @@ struct RackBackgroundPainter : widget::Widget {
 					addChild(cache);
 				}
 				cache->setRect(module, c);
-				if (stale) {
-					cache->setDirty();
+
+				// Render it ourselves instead of going through
+				// FramebufferWidget::draw(). Rack marks framebuffers dirty for
+				// reasons of its own — another module calling handleDirty(), a
+				// subpixel move, its frame-budget gate — and every one of those
+				// re-renders showed as the background flashing. Now only a change
+				// of geometry, or a lost texture, redraws it.
+				int handle = cache->getImageHandle();
+				if (stale || handle < 0) {
+					cache->render(math::Vec(1.f, 1.f), math::Vec(0.f, 0.f),
+						math::Rect(Vec(0.f, 0.f), c.size));
 					stale = false;
+					handle = cache->getImageHandle();
 				}
-				// Tint at blit time: the cached texture holds a white mask, so a
-				// colour change costs nothing beyond this fill.
-				DrawArgs cached = args;
-				cached.clipBox = math::Rect(Vec(0.f, 0.f), c.size);
-				nvgSave(args.vg);
-				nvgTranslate(args.vg, c.pos.x, c.pos.y);
-				nvgGlobalTint(args.vg, module->patternColor());
-				cache->manualDraw = true;
-				cache->draw(cached);
-				cache->manualDraw = false;
-				// If the framebuffer could not be rendered this frame — context
-				// re-created, allocation failed, frame budget spent — there is no
-				// texture to blit. Draw the pattern directly instead of leaving the
-				// rack with a bare background for one frame, which reads as a blink.
-				drawn = cache->getImageHandle() >= 0;
-				if (!drawn) {
-					stale = true;
-					if (cache->fallbacks++ < 40)
-						INFO("Squeegee: no cache texture to blit, drawing direct (%d)", cache->fallbacks);
+
+				if (handle >= 0) {
+					// Tint at blit time: the texture holds a white mask, so a colour
+					// change costs nothing beyond this fill.
+					nvgSave(args.vg);
+					nvgGlobalTint(args.vg, module->patternColor());
+					nvgBeginPath(args.vg);
+					nvgRect(args.vg, c.pos.x, c.pos.y, c.size.x, c.size.y);
+					nvgFillPaint(args.vg, nvgImagePattern(args.vg,
+						c.pos.x, c.pos.y, c.size.x, c.size.y, 0.f, handle, 1.f));
+					nvgFill(args.vg);
+					nvgGlobalTint(args.vg, nvgRGBf(1.f, 1.f, 1.f));
+					nvgRestore(args.vg);
+					drawn = true;
 				}
-				nvgGlobalTint(args.vg, nvgRGBf(1.f, 1.f, 1.f));
-				nvgRestore(args.vg);
-				drawn = true;
+				else {
+					stale = true;   // no texture yet, try again next frame
+				}
 			}
 		}
 
