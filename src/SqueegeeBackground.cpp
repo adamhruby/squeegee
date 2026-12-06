@@ -54,14 +54,14 @@ static const float CV_RANGES[5][2] = {
 };
 
 /**
-	Rack puts one 15 px rail at the top of each 380 px row and the modules fill
-	the remaining 365 px. Measured from screenshots against the module grid:
-	rail 305 -> module 308 ... module 669 -> rail 671. Skipping a band at the
-	bottom as well left a 15 px strip of Rack's own background uncovered in the
-	middle of every row.
+	Rack's rail is centred on every 380 px row boundary: 15 px of the row above
+	and 15 px of the row below, 30 px of metal in total. Measured in empty rack
+	space (where no module covers it): 68 px of metal at 2.27 px/pt = 29.9 pt,
+	repeating every 864 px = 380 pt. So a paintable band is
+	[boundary + 15, next boundary - 15].
 	*/
 static const float RAIL_TOP = 15.f;
-static const float RAIL_BOTTOM = 0.f;
+static const float RAIL_BOTTOM = 15.f;
 /** The painter's box is huge so its clip box is always the visible area. */
 static const float BG_EXTENT = 100000.f;
 
