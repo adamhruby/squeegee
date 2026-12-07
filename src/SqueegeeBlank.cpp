@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "Swatches.hpp"
+#include "History.hpp"
 
 // Squeegee Blank — an empty panel for filling gaps in a patch.
 //
@@ -72,11 +73,15 @@ struct SqueegeeBlankResizeHandle : widget::OpaqueWidget {
 	bool dragging = false;
 	float startWidth = 0.f;
 	float startMouseX = 0.f;
+	/** The resize as one undo step, from press to release. */
+	std::unique_ptr<UndoStep> undo;
 
 	void beginDrag() {
 		dragging = true;
 		startWidth = mw ? mw->box.size.x : 0.f;
 		startMouseX = (APP->scene && APP->scene->rack) ? APP->scene->rack->getMousePos().x : 0.f;
+		if (module && APP->scene && APP->scene->rack)
+			undo.reset(new UndoStep(module, "resize Blank", true));
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -120,6 +125,10 @@ struct SqueegeeBlankResizeHandle : widget::OpaqueWidget {
 
 	void onDragEnd(const DragEndEvent& e) override {
 		dragging = false;
+		if (undo) {
+			undo->commit();
+			undo.reset();
+		}
 	}
 };
 
@@ -127,8 +136,10 @@ struct SqueegeeBlankResizeHandle : widget::OpaqueWidget {
 /* ---------------------------------------------------------------- widget */
 
 struct SqueegeeBlankWidget : ModuleWidget {
-	/** Width of the invisible resize strip on the right edge. */
-	static constexpr float HANDLE_W = 5.f;
+	/** Width of each invisible resize strip. Blank has no text to click, so the
+	strips are wide; on a narrow panel each takes at most a quarter of it, so the
+	middle half still moves the module. */
+	static constexpr float HANDLE_W = 12.f;
 
 	SqueegeeBlankResizeHandle* leftHandle = nullptr;
 	SqueegeeBlankResizeHandle* rightHandle = nullptr;
@@ -155,7 +166,7 @@ struct SqueegeeBlankWidget : ModuleWidget {
 	}
 
 	void layout() {
-		float w = std::min(HANDLE_W, box.size.x * 0.5f);
+		float w = std::min(HANDLE_W, box.size.x * 0.25f);
 		float h = box.size.y;
 		if (leftHandle) {
 			leftHandle->box.pos = Vec(0.f, 0.f);
@@ -210,12 +221,32 @@ struct SqueegeeBlankWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->bgId == i; },
-					[=]() { m->bgId = i; }
+					[=]() { undoable(m, "set Blank colour", [=]() { m->bgId = i; }); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
 			}
 		}));
+
+		// This Blank's background onto the other Blanks (and Typos) in the patch
+		menu->addChild(new ui::MenuSeparator);
+		struct CopyItem {
+			const char* label;
+			std::vector<Model*> models;
+		};
+		std::vector<CopyItem> copyItems = {
+			{"Make other Blank modules the same background", {modelSqueegeeBlank}},
+			{"Make other Blank & Typo modules the same background", {modelSqueegeeBlank, modelSqueegeeLabel}},
+		};
+		for (const CopyItem& c : copyItems) {
+			std::string label = c.label;
+			std::vector<Model*> models = c.models;
+			ui::MenuItem* item = createMenuItem(label, "", [=]() {
+				copySettingsToOthers(m, models, {"bgHex"}, undoName(label));
+			});
+			item->disabled = otherModules(m, models).empty();
+			menu->addChild(item);
+		}
 	}
 };
 

@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "Swatches.hpp"
+#include "History.hpp"
 #include "Logo.hpp"
 
 #include <sys/stat.h>
@@ -391,9 +392,10 @@ struct SqueegeeBackground : Module {
 		// Knob positions, not the CV-modulated result, so a connected CV is not baked in.
 		json_object_set_new(rootJ, "knobBg", json_integer((int) std::lround(params[BG_PARAM].getValue())));
 		json_object_set_new(rootJ, "knobFg", json_integer((int) std::lround(params[FG_PARAM].getValue())));
-		json_object_set_new(rootJ, "knobSize", json_integer((int) std::lround(params[SIZE_PARAM].getValue())));
-		json_object_set_new(rootJ, "knobSpacing",
-			json_integer((int) std::lround(params[SPACING_PARAM].getValue())));
+		// Size and spacing knobs are continuous: kept exact, so undoing an unrelated
+		// change cannot round them.
+		json_object_set_new(rootJ, "knobSize", json_real(params[SIZE_PARAM].getValue()));
+		json_object_set_new(rootJ, "knobSpacing", json_real(params[SPACING_PARAM].getValue()));
 		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
 		json_object_set_new(rootJ, "patternHex", json_string(hexString(fgId).c_str()));
 		json_object_set_new(rootJ, "pattern", json_integer(patternId));
@@ -402,7 +404,8 @@ struct SqueegeeBackground : Module {
 		json_object_set_new(rootJ, "mode", json_integer(modeId));
 		json_object_set_new(rootJ, "cvRange", json_integer(cvRangeId));
 		json_object_set_new(rootJ, "cache", json_boolean(cacheEnabled));
-		json_object_set_new(rootJ, "active", json_boolean(active));
+		// The param, not the copy process() refreshes every 256 samples.
+		json_object_set_new(rootJ, "active", json_boolean(isActive()));
 		json_object_set_new(rootJ, "svgPath", json_string(svgPath.c_str()));
 		return rootJ;
 	}
@@ -466,10 +469,10 @@ struct SqueegeeBackground : Module {
 			params[FG_PARAM].setValue((float) json_integer_value(kFg));
 		json_t* kSize = json_object_get(rootJ, "knobSize");
 		if (kSize)
-			params[SIZE_PARAM].setValue((float) json_integer_value(kSize));
+			params[SIZE_PARAM].setValue((float) json_number_value(kSize));
 		json_t* kSpacing = json_object_get(rootJ, "knobSpacing");
 		if (kSpacing)
-			params[SPACING_PARAM].setValue((float) json_integer_value(kSpacing));
+			params[SPACING_PARAM].setValue((float) json_number_value(kSpacing));
 		sync();
 	}
 };
@@ -1617,6 +1620,12 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		ModuleWidget::draw(args);
 	}
 
+	/** Runs a menu change as one undo step. */
+	void change(const std::string& name, std::function<void()> f) {
+		if (SqueegeeBackground* m = getModule<SqueegeeBackground>())
+			undoable(m, name, f);
+	}
+
 	void appendContextMenu(ui::Menu* menu) override {
 		SqueegeeBackground* m = getModule<SqueegeeBackground>();
 		if (!m)
@@ -1625,11 +1634,14 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		// Off switch first, on its own, then everything else.
 		menu->addChild(createCheckMenuItem("Active", "",
 			[=]() { return m->params[ACTIVE_PARAM].getValue() > 0.5f; },
-			[=]() { m->params[ACTIVE_PARAM].setValue(m->params[ACTIVE_PARAM].getValue() > 0.5f ? 0.f : 1.f); }));
+			[=]() { change("switch Backdrop", [=]() {
+				m->params[ACTIVE_PARAM].setValue(m->isActive() ? 0.f : 1.f);
+			}); }));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createCheckMenuItem("Cache pattern tile", "",
-			[=]() { return m->cacheEnabled; }, [=]() { m->cacheEnabled = !m->cacheEnabled; }));
+			[=]() { return m->cacheEnabled; },
+			[=]() { change("switch Backdrop tile cache", [=]() { m->cacheEnabled = !m->cacheEnabled; }); }));
 		menu->addChild(createMenuLabel(string::f("Paint %.2f ms — %s, %d tile renders", m->paintMs,
 			m->paintCached ? "tile" : "direct", m->cacheRenders)));
 
@@ -1640,7 +1652,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->bgId == i; },
-					[=]() { m->params[BG_PARAM].setValue((float) i); m->sync(); }
+					[=]() { change("set Backdrop background", [=]() { m->params[BG_PARAM].setValue((float) i); m->sync(); }); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
@@ -1654,7 +1666,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 				int id = p.id;
 				menu->addChild(createCheckMenuItem(p.name, "",
 					[=]() { return m->patternId == id; },
-					[=]() { m->patternId = id; }
+					[=]() { change("set Backdrop pattern", [=]() { m->patternId = id; }); }
 				));
 			}
 		}));
@@ -1664,7 +1676,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->fgId == i; },
-					[=]() { m->params[FG_PARAM].setValue((float) i); m->sync(); }
+					[=]() { change("set Backdrop pattern colour", [=]() { m->params[FG_PARAM].setValue((float) i); m->sync(); }); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
@@ -1679,7 +1691,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"Spacing",
 			spacingLabels,
 			[=]() { return (size_t) SqueegeeBackground::spacingToIndex(m->spacing); },
-			[=](size_t i) { m->params[SPACING_PARAM].setValue((float) SPACINGS[i]); m->sync(); }
+			[=](size_t i) { change("set Backdrop spacing", [=]() { m->params[SPACING_PARAM].setValue((float) SPACINGS[i]); m->sync(); }); }
 		));
 
 		// Pattern size
@@ -1690,7 +1702,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"Pattern size",
 			sizeLabels,
 			[=]() { return (size_t) SqueegeeBackground::sizeToIndex(m->size); },
-			[=](size_t i) { m->params[SIZE_PARAM].setValue((float) SIZES[i]); m->sync(); }
+			[=](size_t i) { change("set Backdrop pattern size", [=]() { m->params[SIZE_PARAM].setValue((float) SIZES[i]); m->sync(); }); }
 		));
 
 		// Mode
@@ -1698,7 +1710,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"Mode",
 			{"Full bleed", "Interior (keep rails)"},
 			[=]() { return (size_t) m->modeId; },
-			[=](size_t i) { m->modeId = (int) i; }
+			[=](size_t i) { change("set Backdrop mode", [=]() { m->modeId = (int) i; }); }
 		));
 
 		// CV input range: how volts map onto each parameter's full range
@@ -1707,19 +1719,21 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			"CV input range",
 			{"0V / +10V", "-5V / +5V", "0V / +5V", "0V / +1V", "-1V / +1V"},
 			[=]() { return (size_t) m->cvRangeId; },
-			[=](size_t i) { m->cvRangeId = (int) i; m->sync(); }
+			[=](size_t i) { change("set Backdrop CV range", [=]() { m->cvRangeId = (int) i; m->sync(); }); }
 		));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Reset to defaults", "Eggplant, Strawberry, Mushroom", [=]() {
-			m->patternId = PATTERN_MUSHROOM;
-			m->modeId = MODE_FULL_BLEED;
-			m->params[ACTIVE_PARAM].setValue(1.f);
-			m->params[BG_PARAM].setValue((float) findSwatch(0x531b93));
-			m->params[FG_PARAM].setValue((float) findSwatch(0xff2f92));
-			m->params[SIZE_PARAM].setValue(24.f);
-			m->params[SPACING_PARAM].setValue(48.f);
-			m->sync();
+			change("reset Backdrop", [=]() {
+				m->patternId = PATTERN_MUSHROOM;
+				m->modeId = MODE_FULL_BLEED;
+				m->params[ACTIVE_PARAM].setValue(1.f);
+				m->params[BG_PARAM].setValue((float) findSwatch(0x531b93));
+				m->params[FG_PARAM].setValue((float) findSwatch(0xff2f92));
+				m->params[SIZE_PARAM].setValue(24.f);
+				m->params[SPACING_PARAM].setValue(48.f);
+				m->sync();
+			});
 		}));
 
 		// Custom symbol (own section at the bottom)
@@ -1731,20 +1745,25 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			char* picked = osdialog_file(OSDIALOG_OPEN, NULL, NULL, filters);
 			osdialog_filters_free(filters);
 			if (picked) {
-				m->svgPath = picked;
-				m->patternId = PATTERN_CUSTOM;
+				std::string path = picked;
 				free(picked);
-				// A detailed symbol at the default 24 px reads as a blob; give it a
-				// size where its interior is actually visible.
-				if (m->params[SIZE_PARAM].getValue() < 48.f)
-					m->params[SIZE_PARAM].setValue(96.f);
-				m->sync();
+				change("load Backdrop symbol", [=]() {
+					m->svgPath = path;
+					m->patternId = PATTERN_CUSTOM;
+					// A detailed symbol at the default 24 px reads as a blob; give it a
+					// size where its interior is actually visible.
+					if (m->params[SIZE_PARAM].getValue() < 48.f)
+						m->params[SIZE_PARAM].setValue(96.f);
+					m->sync();
+				});
 			}
 		}));
 		menu->addChild(createMenuItem("Clear symbol", m->svgPath.empty() ? "none" : "", [=]() {
-			m->svgPath.clear();
-			if (m->patternId == PATTERN_CUSTOM)
-				m->patternId = PATTERN_SOLID;
+			change("clear Backdrop symbol", [=]() {
+				m->svgPath.clear();
+				if (m->patternId == PATTERN_CUSTOM)
+					m->patternId = PATTERN_SOLID;
+			});
 		}));
 		if (!m->svgPath.empty()) {
 			// What the loader actually made of the file, so a "nothing shows up"

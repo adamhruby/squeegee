@@ -2,7 +2,26 @@
 
 ## Unreleased
 
+**Undo for everything**
+- Every change made from a menu, by resizing a panel or by typing can be undone and
+  redone (Cmd/Ctrl+Z), in all three modules. Undoing a resize also moves back the
+  modules it pushed aside.
+
+**Typo**
+- Menu order: Width, Background, Text size, Text colour, Typeface weight,
+  Orientation, Rotate, Alignment
+- New menu section: make other Typo modules the same text colour, the same
+  background, or the same colours, and make other Typo & Blank modules the same
+  background (one undo step for all of them)
+- The resize strip on the right edge is 12 px wide from 5 HP up (5 px below)
+
+**Blank**
+- Wider resize strips on both edges: 12 px, at most a quarter of a narrow panel
+- New menu items: make other Blank modules the same background, and make other
+  Blank & Typo modules the same background
+
 **Backdrop**
+- Size and spacing knobs are saved exactly instead of rounded to whole pixels
 - Pattern images and symbol SVGs are read through Rack's own file access, so they
   load on Windows from folders with non-ASCII names (for example a user name with
   diacritics)

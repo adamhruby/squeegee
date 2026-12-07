@@ -45,12 +45,18 @@ reopened patch shows exactly what you typed.
    around the rack (if the whole panel were an input, the module could not be moved).
    In horizontal mode the logo lines up with the text alignment — left edge, centre
    or right edge, padding included.
-5. **The right edge of the panel** (5 invisible px) changes the width: the size moves
+5. **The right edge of the panel** (5 invisible px, 12 px from 5 HP up) changes the width: the size moves
    only while the mouse moves, holding still changes nothing, releasing ends the
    resize. The left edge stays put.
-6. **Right-click** opens the context menu: Width, Background, Pattern, Pattern
-   colour, Spacing, Pattern size, Mode, Active, CV input range, Reset to defaults,
-   and a separate section at the bottom for loading your own SVG symbol.
+6. **Right-click** opens the context menu: Width, Background, Text size, Text
+   colour, Typeface weight, Orientation, Rotate 180, Alignment; then **Make other
+   Typo modules the same text colour / background / colours**, which copies this
+   Typo's colours to every other Typo in the patch, and **Make other Typo & Blank
+   modules the same background**; then Clear text and Reset to defaults.
+7. **Undo** (Cmd/Ctrl+Z) reverts every change: menu settings, a resize (modules it
+   pushed aside move back), the colours copied to other Typos, and each round of
+   typing, from clicking into the panel until leaving it. The same holds for Blank
+   and Backdrop.
 
 ## Palette — the whole crayon box in palette order (sRGB)
 
@@ -93,9 +99,9 @@ A blank panel to fill gaps in a patch. No ports, no text, no logo.
 |---|---|
 | Background | the whole crayon palette, 48 colours (default **Eggplant**) |
 | Width | 1–100 HP, default 8 HP |
-| Resizing | drag either edge (5 px invisible zone), 1 HP steps |
-| Menu | `Background` only (colours carry a colour dot) |
-| Dragging the module | anywhere on the panel (no input gets in the way) |
+| Resizing | drag either edge (12 px invisible zone, at most a quarter of a narrow panel), 1 HP steps |
+| Menu | `Background` (colours carry a colour dot); **Make other Blank modules the same background**; **Make other Blank & Typo modules the same background** |
+| Dragging the module | anywhere else on the panel (no input gets in the way) |
 
 Width and colour are saved in the patch (`widthHP`, `bgHex`). The maximum is the
 `BLANK_MAX_HP` constant in `src/SqueegeeBlank.cpp`.

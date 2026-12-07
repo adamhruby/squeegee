@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "Logo.hpp"
 #include "Swatches.hpp"
+#include "History.hpp"
 
 // Squeegee Typo — a rewritable label for VCV Rack 2.
 //
@@ -256,6 +257,8 @@ struct SqueegeeLabelField : ui::TextField {
 	static constexpr float LINE_H = 1.25f;
 
 	SqueegeeLabel* module = nullptr;
+	/** Typing between focusing and leaving the field is one undo step. */
+	std::unique_ptr<UndoStep> typing;
 
 	struct Insets {
 		float l, r, t, b;
@@ -659,10 +662,14 @@ struct SqueegeeLabelField : ui::TextField {
 		}
 		if (module) {
 			if (module->textDirty) {
-				// Text was set from a patch/preset — adopt it.
+				// Text was set from outside (patch, preset, menu, undo) — adopt it.
 				text = module->label;
 				cursor = selection = (int) text.size();
 				module->textDirty = false;
+				// An edit in progress now starts from the new text, so leaving the
+				// field never records a step that undoes the outside change.
+				if (typing)
+					beginTyping();
 			}
 			else if (text != module->label) {
 				// User typed — push it to the module so the patch saves it.
@@ -670,6 +677,35 @@ struct SqueegeeLabelField : ui::TextField {
 			}
 		}
 		ui::TextField::step();
+	}
+
+	/** True for a Typo in the rack (the browser preview has no engine module). */
+	bool inEngine() const {
+		return module && module->id >= 0 && APP->engine->getModule(module->id) == module;
+	}
+
+	void beginTyping() {
+		typing.reset(inEngine() ? new UndoStep(module, "edit Typo text") : nullptr);
+	}
+
+	void onSelect(const SelectEvent& e) override {
+		beginTyping();
+		ui::TextField::onSelect(e);
+	}
+
+	/** Records the typing done so far as its own undo step. */
+	void flushTyping() {
+		if (module && text != module->label)
+			module->label = text;
+		if (typing) {
+			typing->commit();
+			typing.reset();
+		}
+	}
+
+	void onDeselect(const DeselectEvent& e) override {
+		flushTyping();
+		ui::TextField::onDeselect(e);
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -983,11 +1019,15 @@ struct SqueegeeLabelResizeHandle : widget::OpaqueWidget {
 	bool dragging = false;
 	float startWidth = 0.f;
 	float startMouseX = 0.f;
+	/** The resize as one undo step, from press to release. */
+	std::unique_ptr<UndoStep> undo;
 
 	void beginDrag() {
 		dragging = true;
 		startWidth = mw ? mw->box.size.x : 0.f;
 		startMouseX = (APP->scene && APP->scene->rack) ? APP->scene->rack->getMousePos().x : 0.f;
+		if (module && APP->scene && APP->scene->rack)
+			undo.reset(new UndoStep(module, "resize Typo", true));
 	}
 
 	void onButton(const ButtonEvent& e) override {
@@ -1025,6 +1065,10 @@ struct SqueegeeLabelResizeHandle : widget::OpaqueWidget {
 
 	void onDragEnd(const DragEndEvent& e) override {
 		dragging = false;
+		if (undo) {
+			undo->commit();
+			undo.reset();
+		}
 	}
 };
 
@@ -1040,8 +1084,11 @@ static SqueegeeLabel* labelPreviewModule() {
 struct SqueegeeLabelWidget : ModuleWidget {
 	/** Height of the strip at the top that drags the module instead of typing. */
 	static constexpr float GRIP_H = 32.f;
-	/** Width of the invisible resize strip on the right edge. */
+	/** Width of the invisible resize strip on the right edge. Narrow panels keep
+	it thin so the text stays clickable; from 5 HP up it is easier to grab. */
 	static constexpr float HANDLE_W = 5.f;
+	static constexpr float HANDLE_W_WIDE = 12.f;
+	static const int HANDLE_WIDE_FROM_HP = 5;
 	/** Opacity of the grip logo. */
 	static constexpr float GRIP_LOGO_ALPHA = 0.45f;
 	/** Logo edge length in px, identical for every module width. */
@@ -1087,27 +1134,64 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			field->box.size = Vec(box.size.x, std::max(box.size.y - GRIP_H, 1.f));
 		}
 		if (handle) {
-			handle->box.pos = Vec(std::max(box.size.x - HANDLE_W, 0.f), 0.f);
-			handle->box.size = Vec(std::min(HANDLE_W, box.size.x), box.size.y);
+			SqueegeeLabel* m = getModule<SqueegeeLabel>();
+			float hw = (m && m->widthHP >= HANDLE_WIDE_FROM_HP) ? HANDLE_W_WIDE : HANDLE_W;
+			hw = std::min(hw, box.size.x);
+			handle->box.pos = Vec(std::max(box.size.x - hw, 0.f), 0.f);
+			handle->box.size = Vec(hw, box.size.y);
+		}
+	}
+
+	/** Brings the panel to the module's width, growing or shrinking to the
+	right and pushing neighbours aside. */
+	void syncWidth() {
+		SqueegeeLabel* m = getModule<SqueegeeLabel>();
+		if (!m)
+			return;
+		// Horizontal text needs at least 8 HP; vertical accepts 1 HP.
+		if (m->widthHP < m->minWidthHP())
+			m->widthHP = m->minWidthHP();
+		float w = SqueegeeLabel::widthPx(m->widthHP);
+		if (std::fabs(box.size.x - w) > 0.5f) {
+			box.size.x = w;
+			if (APP->scene && APP->scene->rack)
+				APP->scene->rack->setModulePosForce(this, box.pos);
 		}
 	}
 
 	void step() override {
-		SqueegeeLabel* m = getModule<SqueegeeLabel>();
-		if (m) {
-			// Horizontal text needs at least 8 HP; vertical accepts 1 HP.
-			if (m->widthHP < m->minWidthHP())
-				m->widthHP = m->minWidthHP();
-			float w = SqueegeeLabel::widthPx(m->widthHP);
-			if (std::fabs(box.size.x - w) > 0.5f) {
-				// Width changed from the context menu: grow/shrink to the right.
-				box.size.x = w;
-				if (APP->scene && APP->scene->rack)
-					APP->scene->rack->setModulePosForce(this, box.pos);
-			}
-		}
+		// The width can also change by undo, redo or loading a preset.
+		syncWidth();
 		layout();
 		ModuleWidget::step();
+	}
+
+	/** Runs a menu change as one undo step. A change that can resize the panel
+	resizes it at once, so the neighbours it pushes are part of the same step. */
+	void change(const std::string& name, std::function<void()> f, bool resizes = false) {
+		SqueegeeLabel* m = getModule<SqueegeeLabel>();
+		if (!m)
+			return;
+		// Text typed before the menu opened is its own step, so undoing this
+		// change never reverts the typing too (or the other way round).
+		bool editing = field && field->typing;
+		if (editing)
+			field->flushTyping();
+		undoable(m, name, [&]() {
+			f();
+			if (resizes)
+				syncWidth();
+		}, resizes);
+		if (editing && field->typing == nullptr && APP->event->selectedWidget == field)
+			field->beginTyping();
+	}
+
+	/** Copies this Typo's settings named `keys` to the other modules made from
+	`models`, as one undo step. */
+	void copyToOthers(const std::vector<Model*>& models, const std::vector<const char*>& keys,
+			const std::string& name) {
+		if (SqueegeeLabel* m = getModule<SqueegeeLabel>())
+			copySettingsToOthers(m, models, keys, name);
 	}
 
 	/** Semi-transparent, single-colour Squeegee logo in the grip strip. */
@@ -1163,7 +1247,7 @@ struct SqueegeeLabelWidget : ModuleWidget {
 				int hp = WIDTH_PRESETS[i];
 				menu->addChild(createCheckMenuItem(widthPresetName(hp), "",
 					[=]() { return m->widthHP == hp; },
-					[=]() { m->widthHP = hp; }
+					[=]() { change("set Typo width", [=]() { m->widthHP = hp; }, true); }
 				));
 			}
 			menu->addChild(new ui::MenuSeparator);
@@ -1175,19 +1259,7 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
 					[=]() { return m->bgId == i; },
-					[=]() { m->bgId = i; }
-				);
-				item->color = swatchColor(i);
-				menu->addChild(item);
-			}
-		}));
-
-		// Text colour — the whole crayon box, in palette order
-		menu->addChild(createSubmenuItem("Text colour", swatchName(m->fgId), [=](ui::Menu* menu) {
-			for (int i = 0; i < NUM_SWATCHES; i++) {
-				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
-					[=]() { return m->fgId == i; },
-					[=]() { m->fgId = i; }
+					[=]() { change("set Typo background", [=]() { m->bgId = i; }); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
@@ -1202,56 +1274,104 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			"Text size",
 			sizeLabels,
 			[=]() { return (size_t) SqueegeeLabel::fontSizeToIndex(m->fontSize); },
-			[=](size_t i) { m->fontSize = SqueegeeLabel::FONT_SIZES[i]; }
+			[=](size_t i) { change("set Typo text size", [=]() { m->fontSize = SqueegeeLabel::FONT_SIZES[i]; }); }
 		));
 
-		// Weight (both files are iA Writer Duo S)
-		menu->addChild(createSubmenuItem("Typeface weight", m->bold ? "Bold" : "Regular", [=](ui::Menu* menu) {
-			menu->addChild(createCheckMenuItem("Regular", "", [=]() { return !m->bold; }, [=]() { m->bold = false; }));
-			menu->addChild(createCheckMenuItem("Bold", "", [=]() { return m->bold; }, [=]() { m->bold = true; }));
+		// Text colour — the whole crayon box, in palette order
+		menu->addChild(createSubmenuItem("Text colour", swatchName(m->fgId), [=](ui::Menu* menu) {
+			for (int i = 0; i < NUM_SWATCHES; i++) {
+				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
+					[=]() { return m->fgId == i; },
+					[=]() { change("set Typo text colour", [=]() { m->fgId = i; }); }
+				);
+				item->color = swatchColor(i);
+				menu->addChild(item);
+			}
 		}));
 
-		// Orientation
+		// Weight
+		menu->addChild(createSubmenuItem("Typeface weight", m->bold ? "Bold" : "Regular", [=](ui::Menu* menu) {
+			menu->addChild(createCheckMenuItem("Regular", "", [=]() { return !m->bold; },
+				[=]() { change("set Typo weight", [=]() { m->bold = false; }); }));
+			menu->addChild(createCheckMenuItem("Bold", "", [=]() { return m->bold; },
+				[=]() { change("set Typo weight", [=]() { m->bold = true; }); }));
+		}));
+
+		// Orientation (horizontal widens the panel to at least 8 HP)
 		menu->addChild(createIndexSubmenuItem(
 			"Orientation",
 			{"Vertical", "Horizontal top", "Horizontal mid", "Horizontal bottom"},
 			[=]() { return (size_t) m->orientationId; },
-			[=](size_t i) { m->orientationId = (int) i; }
+			[=](size_t i) { change("set Typo orientation", [=]() { m->orientationId = (int) i; }, true); }
 		));
 
 		// 180° rotation: baseline on the left instead of the right
-		menu->addChild(createCheckMenuItem("Rotate 180 (vertical)", "", [=]() { return m->flip; }, [=]() { m->flip = !m->flip; }));
+		menu->addChild(createCheckMenuItem("Rotate 180 (vertical)", "", [=]() { return m->flip; },
+			[=]() { change("rotate Typo", [=]() { m->flip = !m->flip; }); }));
 
 		// Alignment along the text direction
 		menu->addChild(createIndexSubmenuItem(
 			"Alignment",
 			{"Start", "Centre", "End"},
 			[=]() { return (size_t) m->alignId; },
-			[=](size_t i) { m->alignId = (int) i; }
+			[=](size_t i) { change("set Typo alignment", [=]() { m->alignId = (int) i; }); }
 		));
+
+		// This Typo's colours onto every other Typo (and Blank) in the patch
+		menu->addChild(new ui::MenuSeparator);
+		bool noTypos = otherModules(m, {modelSqueegeeLabel}).empty();
+		bool noPanels = otherModules(m, {modelSqueegeeLabel, modelSqueegeeBlank}).empty();
+		struct CopyItem {
+			const char* label;
+			std::vector<Model*> models;
+			std::vector<const char*> keys;
+			bool disabled;
+		};
+		std::vector<CopyItem> copyItems = {
+			{"Make other Typo modules the same text colour", {modelSqueegeeLabel}, {"fgHex"}, noTypos},
+			{"Make other Typo modules the same background", {modelSqueegeeLabel}, {"bgHex"}, noTypos},
+			{"Make other Typo modules the same colours", {modelSqueegeeLabel}, {"bgHex", "fgHex"}, noTypos},
+			{"Make other Typo & Blank modules the same background",
+				{modelSqueegeeLabel, modelSqueegeeBlank}, {"bgHex"}, noPanels},
+		};
+		for (const CopyItem& c : copyItems) {
+			std::string label = c.label;
+			std::vector<Model*> models = c.models;
+			std::vector<const char*> keys = c.keys;
+			ui::MenuItem* item = createMenuItem(label, "", [=]() {
+				copyToOthers(models, keys, undoName(label));
+			});
+			item->disabled = c.disabled;
+			menu->addChild(item);
+		}
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Clear text", "", [=]() {
-			m->label = "";
-			m->textDirty = true;
+			change("clear Typo text", [=]() {
+				m->label = "";
+				m->textDirty = true;
+			});
 		}));
 		menu->addChild(createMenuItem("Reset to defaults", "Strawberry on Eggplant, Mega, Bold 64", [=]() {
-			m->label = "Typo";
-			m->widthHP = WIDTH_MEGA;
-			m->bgId = findSwatch(0x531b93);
-			m->fgId = findSwatch(0xff2f92);
-			m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
-			m->fontSize = 64;
-			m->bold = true;
-			m->alignId = SqueegeeLabel::ALIGN_START;
-			m->flip = false;
-			m->textDirty = true;
+			change("reset Typo", [=]() {
+				m->label = "Typo";
+				m->widthHP = WIDTH_MEGA;
+				m->bgId = findSwatch(0x531b93);
+				m->fgId = findSwatch(0xff2f92);
+				m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
+				m->fontSize = 64;
+				m->bold = true;
+				m->alignId = SqueegeeLabel::ALIGN_START;
+				m->flip = false;
+				m->textDirty = true;
+			}, true);
 		}));
 	}
 };
 
 constexpr float SqueegeeLabelWidget::GRIP_H;
 constexpr float SqueegeeLabelWidget::HANDLE_W;
+constexpr float SqueegeeLabelWidget::HANDLE_W_WIDE;
 constexpr float SqueegeeLabelWidget::GRIP_LOGO_ALPHA;
 constexpr float SqueegeeLabelWidget::GRIP_LOGO_SIZE;
 constexpr float SqueegeeLabelWidget::GRIP_LOGO_PAD_TOP;
