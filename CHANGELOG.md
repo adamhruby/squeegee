@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 — 2026-12-07
 
 **Undo for everything**
 - Every change made from a menu, by resizing a panel or by typing can be undone and

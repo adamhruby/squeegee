@@ -176,7 +176,7 @@ simply shows the standard background.
 ### A) From the built package
 
 ```bash
-cp dist/Squeegee-2.1.0-mac-arm64.vcvplugin \
+cp dist/Squeegee-2.2.0-mac-arm64.vcvplugin \
    "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
@@ -202,7 +202,7 @@ make install     # builds, packages and copies the package into plugins-mac-arm6
 
 ```bash
 mkdir -p "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/Squeegee"
-tar --zstd -xf dist/Squeegee-2.1.0-mac-arm64.vcvplugin \
+tar --zstd -xf dist/Squeegee-2.2.0-mac-arm64.vcvplugin \
     -C "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
@@ -226,7 +226,7 @@ unzip -q Rack-SDK-2.6.4-mac-arm64.zip      # creates ~/Code/VCV/Rack-SDK
 
 cd ~/Code/VCV/squeegee
 make            # plugin.dylib
-make dist       # dist/Squeegee-2.1.0-mac-arm64.vcvplugin
+make dist       # dist/Squeegee-2.2.0-mac-arm64.vcvplugin
 make install    # straight into the Rack2 user folder
 ```
 
