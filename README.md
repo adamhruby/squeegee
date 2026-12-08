@@ -50,11 +50,11 @@ reopened patch shows exactly what you typed.
    only while the mouse moves, holding still changes nothing, releasing ends the
    resize. The left edge stays put.
 6. **Right-click** opens the context menu: Width, Background, Transparent background, Text size, Text
-   colour, Typeface weight, Orientation, Rotate 180, Alignment; then **Make other
+   colour, **Flip colours** (swaps background and text colour; a transparent background
+   stays transparent), Typeface weight, Orientation, Rotate 180, Alignment; then **Make other
    Typo modules the same text colour / background / colours**, which copies this
    Typo's colours to every other Typo in the patch, and **Make other Typo & Blank
-   modules the same background**; **Flip colours** swaps background and text colour
-   (a transparent background stays transparent); then Clear text and Reset to defaults.
+   modules the same background**; then Clear text and Reset to defaults.
 7. **Undo** (Cmd/Ctrl+Z) reverts every change: menu settings, a resize (modules it
    pushed aside move back), the colours copied to other Typos, and each round of
    typing, from clicking into the panel until leaving it. The same holds for Blank
@@ -106,7 +106,7 @@ A blank panel to fill gaps in a patch. No ports, no text, no logo.
 | Flip colours | swaps background and foreground, transparency included |
 | Width | 1–300 HP, default 8 HP |
 | Resizing | drag either edge (12 px invisible zone, at most a quarter of a narrow panel), 1 HP steps |
-| Menu | Fill, Background, Foreground, Transparent background, Transparent foreground; **Make other Blank modules the same background / foreground**, **Make other Blank & Typo modules the same background / foreground** (colour and transparency; a Typo's foreground is its text colour); **Flip colours** |
+| Menu | Fill, Background, Foreground, Transparent background, Transparent foreground, **Flip colours**; **Make other Blank modules the same background / foreground**, **Make other Blank & Typo modules the same background / foreground** (colour and transparency; a Typo's foreground is its text colour) |
 | Dragging the module | anywhere else on the panel (no input gets in the way) |
 
 Everything is saved in the patch (`widthHP`, `fill`, `bgHex`, `fgHex`, `bgTransparent`,

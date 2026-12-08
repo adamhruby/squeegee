@@ -1316,6 +1316,12 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			}
 		}));
 
+		// Background and text colour swap places. Text cannot be transparent, so
+		// a transparent background stays transparent.
+		menu->addChild(createMenuItem("Flip colours", "", [=]() {
+			change("flip Typo colours", [=]() { std::swap(m->bgId, m->fgId); });
+		}));
+
 		// Weight
 		menu->addChild(createSubmenuItem("Typeface weight", m->bold ? "Bold" : "Regular", [=](ui::Menu* menu) {
 			menu->addChild(createCheckMenuItem("Regular", "", [=]() { return !m->bold; },
@@ -1371,12 +1377,6 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			item->disabled = c.disabled;
 			menu->addChild(item);
 		}
-
-		// Background and text colour swap places. Text cannot be transparent, so
-		// a transparent background stays transparent.
-		menu->addChild(createMenuItem("Flip colours", "", [=]() {
-			change("flip Typo colours", [=]() { std::swap(m->bgId, m->fgId); });
-		}));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Clear text", "", [=]() {

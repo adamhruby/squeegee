@@ -390,6 +390,10 @@ struct SqueegeeBlankWidget : ModuleWidget {
 		fgTransparentItem->disabled = !m->split();
 		menu->addChild(fgTransparentItem);
 
+		menu->addChild(createMenuItem("Flip colours", "", [=]() {
+			undoable(m, "flip Blank colours", [=]() { m->flipColours(); });
+		}));
+
 		// This Blank's colours onto the other Blanks (and Typos) in the patch.
 		// A transparent triangle copied onto a Blank clears the other triangle's
 		// transparency there, so it never ends up with both.
@@ -429,10 +433,6 @@ struct SqueegeeBlankWidget : ModuleWidget {
 			item->disabled = otherModules(m, models).empty();
 			menu->addChild(item);
 		}
-
-		menu->addChild(createMenuItem("Flip colours", "", [=]() {
-			undoable(m, "flip Blank colours", [=]() { m->flipColours(); });
-		}));
 	}
 };
 
