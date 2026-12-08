@@ -1,6 +1,7 @@
-# Squeegee — VCV Rack 2
+# Squeegee Design — VCV Rack 2
 
-Published by **Squeegee**: three modules — **Typo**, **Blank** and **Backdrop**.
+**Squeegee Design** (slug `squeegee-design`, brand **Squeegee**): three modules —
+**Typo**, **Blank** and **Backdrop**.
 
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
   (inspired by the NYSTHI Label / LabelSlim modules, with different visuals), lots of colours.
@@ -176,12 +177,12 @@ simply shows the standard background.
 ### A) From the built package
 
 ```bash
-cp dist/Squeegee-2.2.0-mac-arm64.vcvplugin \
+cp dist/squeegee-design-2.3.0-mac-arm64.vcvplugin \
    "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
 Then **quit and restart VCV Rack**. On startup Rack extracts every `.vcvplugin` in
-that folder into `plugins-mac-arm64/Squeegee/` and deletes the package
+that folder into `plugins-mac-arm64/squeegee-design/` and deletes the package
 (`extractPackages`).
 
 Check that it loaded:
@@ -201,18 +202,39 @@ make install     # builds, packages and copies the package into plugins-mac-arm6
 ### C) Manual extraction (without Rack's auto-extract)
 
 ```bash
-mkdir -p "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/Squeegee"
-tar --zstd -xf dist/Squeegee-2.2.0-mac-arm64.vcvplugin \
+mkdir -p "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/squeegee-design"
+tar --zstd -xf dist/squeegee-design-2.3.0-mac-arm64.vcvplugin \
     -C "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/"
 ```
 
 Package contents: `plugin.dylib`, `plugin.json`, `LICENSE.txt`, `res/fonts/iAWriterDuoS-*.ttf`,
 `res/fonts/iAWriterDuo-LICENSE.md`, `res/patterns/*.png` and `res/logo/`.
 
+### Upgrading from 2.2.0 or older
+
+Up to 2.2.0 the plugin's slug was `Squeegee`; from 2.3.0 it is `squeegee-design`.
+Rack treats them as two different plugins, so:
+
+1. Remove the old plugin folder, or the modules show up twice in the browser:
+
+   ```bash
+   rm -rf "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/Squeegee"
+   ```
+
+2. Convert patches saved with the old version (Rack closed, or at least the patch
+   not open). Each file is kept as `<name>.vcv.bak`:
+
+   ```bash
+   tools/migrate-patch.sh ~/path/to/MyPatch.vcv
+   ```
+
+3. Saved module presets move from `presets/Squeegee/` to `presets/squeegee-design/`
+   in the Rack2 user folder.
+
 ### Uninstall
 
 ```bash
-rm -rf "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/Squeegee"
+rm -rf "$HOME/Library/Application Support/Rack2/plugins-mac-arm64/squeegee-design"
 ```
 
 ## Building from source
@@ -226,7 +248,7 @@ unzip -q Rack-SDK-2.6.4-mac-arm64.zip      # creates ~/Code/VCV/Rack-SDK
 
 cd ~/Code/VCV/squeegee
 make            # plugin.dylib
-make dist       # dist/Squeegee-2.2.0-mac-arm64.vcvplugin
+make dist       # dist/squeegee-design-2.3.0-mac-arm64.vcvplugin
 make install    # straight into the Rack2 user folder
 ```
 
@@ -263,6 +285,7 @@ squeegee/
 ├── res/logo/                   # squeegee_S-01.svg (logo source)
 ├── res/patterns/               # raster pattern tiles (white on transparent)
 ├── tools/svg2nvg.py            # SVG → nanoVG path converter
+├── tools/migrate-patch.sh      # converts patches from the old slug "Squeegee"
 └── demo/                       # demo patches
 ```
 

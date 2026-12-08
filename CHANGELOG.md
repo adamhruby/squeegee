@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.0 — 2026-12-08
+
+**Renamed**
+- Plugin slug `Squeegee` → `squeegee-design`, plugin name Squeegee Design. The brand
+  stays Squeegee, so the modules are still Squeegee Typo, Squeegee Blank and
+  Squeegee Backdrop.
+- Rack sees this as a new plugin: remove the old `Squeegee` plugin folder and
+  convert older patches with `tools/migrate-patch.sh` (see README, "Upgrading from
+  2.2.0 or older")
+- Demo patches converted
+
+**Backdrop**
+- New Mushroom pattern image
+
 ## 2.2.0 — 2026-12-07
 
 **Undo for everything**
