@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+**Blank**
+- New Fill menu: Solid, Diagonal from top left, Diagonal from top right. A diagonal
+  fill splits the panel corner to corner into two triangles, whatever its width
+- New Foreground colour for the lower triangle
+- Transparent background and Transparent foreground: that part of the panel shows
+  the rack behind it
+- The copy items carry the background's transparency too
+
+**Typo**
+- Transparent background: the text sits straight on the rack
+
+**Backdrop**
+- Transparent background: the pattern goes straight onto Rack's own rack
+
+**All three**
+- A panel that is partly transparent drops Rack's module shadow, which would
+  darken the rack behind it
+- Picking a colour switches that part's transparency off
+
 ## 2.3.1 — 2026-12-08
 
 **Slug back to Squeegee**

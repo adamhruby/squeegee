@@ -281,6 +281,8 @@ struct SqueegeeBackground : Module {
 	/** Index into CV_RANGES: how incoming volts are scaled onto a parameter's range. */
 	int cvRangeId = 0;
 	bool active = true;
+	/** No background fill: the pattern goes straight onto Rack's own rack. */
+	bool bgTransparent = false;
 
 	/** On/off state lives in the latch param, so the panel and the light agree. */
 	bool isActive() { return params[ACTIVE_PARAM].getValue() > 0.5f; }
@@ -365,6 +367,12 @@ struct SqueegeeBackground : Module {
 		return swatchColor(bgId);
 	}
 
+	/** What the panel's text and logo sit on: the background colour, or with a
+	transparent background roughly Rack's own dark grey rack. */
+	NVGcolor panelTone() const {
+		return bgTransparent ? nvgRGB(0x30, 0x30, 0x30) : bgColor();
+	}
+
 	NVGcolor patternColor() const {
 		return swatchColor(fgId);
 	}
@@ -397,6 +405,7 @@ struct SqueegeeBackground : Module {
 		json_object_set_new(rootJ, "knobSize", json_real(params[SIZE_PARAM].getValue()));
 		json_object_set_new(rootJ, "knobSpacing", json_real(params[SPACING_PARAM].getValue()));
 		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
+		json_object_set_new(rootJ, "bgTransparent", json_boolean(bgTransparent));
 		json_object_set_new(rootJ, "patternHex", json_string(hexString(fgId).c_str()));
 		json_object_set_new(rootJ, "pattern", json_integer(patternId));
 		json_object_set_new(rootJ, "spacing", json_integer(spacing));
@@ -414,6 +423,9 @@ struct SqueegeeBackground : Module {
 		json_t* bgHexJ = json_object_get(rootJ, "bgHex");
 		if (json_is_string(bgHexJ))
 			bgId = findSwatch(parseHex(json_string_value(bgHexJ)));
+		json_t* bgTransparentJ = json_object_get(rootJ, "bgTransparent");
+		if (bgTransparentJ)
+			bgTransparent = json_boolean_value(bgTransparentJ);
 		json_t* fgHexJ = json_object_get(rootJ, "patternHex");
 		if (json_is_string(fgHexJ))
 			fgId = findSwatch(parseHex(json_string_value(fgHexJ)));
@@ -1423,7 +1435,9 @@ struct RackBackgroundPainter : widget::Widget {
 		nvgTranslate(vg, -box.pos.x, -box.pos.y);
 
 		// Background first, straight to the screen: a colour change is one fill.
-		fillBackground(vg, r);
+		// A transparent background leaves Rack's own rack under the pattern.
+		if (!module->bgTransparent)
+			fillBackground(vg, r);
 
 		bool cached = false;
 		if (module->cacheEnabled && module->patternId != PATTERN_SOLID) {
@@ -1565,10 +1579,12 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		}
 
 		if (m) {
-			// The panel is a 1:1 preview of what the module does to the rack.
-			drawBackgroundArea(args.vg, m, 0.f, 0.f, box.size.x, box.size.y);
+			// The panel is a 1:1 preview of what the module does to the rack. A
+			// transparent panel shows the real thing: the painted rack behind it.
+			if (!m->bgTransparent)
+				drawBackgroundArea(args.vg, m, 0.f, 0.f, box.size.x, box.size.y);
 
-			NVGcolor line = contrastColour(m->bgColor());
+			NVGcolor line = contrastColour(m->panelTone());
 			line.a = 0.10f;
 			nvgBeginPath(args.vg);
 			nvgRect(args.vg, 0.5f, 0.5f, box.size.x - 1.f, box.size.y - 1.f);
@@ -1576,7 +1592,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			nvgStrokeWidth(args.vg, 1.f);
 			nvgStroke(args.vg);
 
-			NVGcolor logo = contrastColour(m->bgColor());
+			NVGcolor logo = contrastColour(m->panelTone());
 			logo.a = 0.35f;
 			// Same 16 px logo as Typo and Blank: it must not differ between modules.
 			drawSqueegeeLogo(args.vg, box.size.x * 0.5f, 3.f + 8.f, 16.f, logo);
@@ -1590,7 +1606,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 				if (!font)
 					font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
 				if (font) {
-					NVGcolor txt = contrastColour(m->bgColor());
+					NVGcolor txt = contrastColour(m->panelTone());
 					txt.a = 0.45f;
 					nvgFontFaceId(args.vg, font->handle);
 					nvgFontSize(args.vg, 9.f);
@@ -1620,6 +1636,15 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 		ModuleWidget::draw(args);
 	}
 
+	/** Rack draws a soft shadow under every module (layer -1). Under a
+	transparent panel it would darken the rack, so it is left out. */
+	void drawLayer(const DrawArgs& args, int layer) override {
+		SqueegeeBackground* m = getModule<SqueegeeBackground>();
+		if (layer == -1 && m && m->bgTransparent)
+			return;
+		ModuleWidget::drawLayer(args, layer);
+	}
+
 	/** Runs a menu change as one undo step. */
 	void change(const std::string& name, std::function<void()> f) {
 		if (SqueegeeBackground* m = getModule<SqueegeeBackground>())
@@ -1647,17 +1672,23 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 
 		menu->addChild(new ui::MenuSeparator);
 
-		// Background colour
-		menu->addChild(createSubmenuItem("Background", swatchName(m->bgId), [=](ui::Menu* menu) {
+		// Background colour. Picking one also switches transparency off.
+		menu->addChild(createSubmenuItem("Background", m->bgTransparent ? "Transparent" : swatchName(m->bgId), [=](ui::Menu* menu) {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
-					[=]() { return m->bgId == i; },
-					[=]() { change("set Backdrop background", [=]() { m->params[BG_PARAM].setValue((float) i); m->sync(); }); }
+					[=]() { return !m->bgTransparent && m->bgId == i; },
+					[=]() { change("set Backdrop background", [=]() {
+						m->params[BG_PARAM].setValue((float) i);
+						m->bgTransparent = false;
+						m->sync();
+					}); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
 			}
 		}));
+		menu->addChild(createCheckMenuItem("Transparent background", "", [=]() { return m->bgTransparent; },
+			[=]() { change("switch Backdrop transparent background", [=]() { m->bgTransparent = !m->bgTransparent; }); }));
 
 		// Pattern: listed by id, so a retired pattern simply leaves the list
 		// without renumbering the ones saved in patches.
@@ -1729,6 +1760,7 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 				m->modeId = MODE_FULL_BLEED;
 				m->params[ACTIVE_PARAM].setValue(1.f);
 				m->params[BG_PARAM].setValue((float) findSwatch(0x531b93));
+				m->bgTransparent = false;
 				m->params[FG_PARAM].setValue((float) findSwatch(0xff2f92));
 				m->params[SIZE_PARAM].setValue(24.f);
 				m->params[SPACING_PARAM].setValue(48.f);

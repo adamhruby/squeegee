@@ -86,6 +86,8 @@ struct SqueegeeLabel : Module {
 	int widthHP = WIDTH_MEGA;
 	int bgId = findSwatch(0x531b93);      // Eggplant
 	int fgId = findSwatch(0xff2f92);      // Strawberry
+	/** No panel fill: the text sits straight on the rack. */
+	bool bgTransparent = false;
 	int orientationId = ORIENT_VERTICAL;
 	int fontSize = 64;
 	bool bold = true;
@@ -144,6 +146,7 @@ struct SqueegeeLabel : Module {
 		// Colours as hex, so future palette edits cannot shift saved patches.
 		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
 		json_object_set_new(rootJ, "fgHex", json_string(hexString(fgId).c_str()));
+		json_object_set_new(rootJ, "bgTransparent", json_boolean(bgTransparent));
 		json_object_set_new(rootJ, "orientation", json_integer(orientationId));
 		json_object_set_new(rootJ, "fontSize", json_integer(fontSize));
 		json_object_set_new(rootJ, "bold", json_boolean(bold));
@@ -185,6 +188,10 @@ struct SqueegeeLabel : Module {
 			fgId = findSwatch(parseHex(json_string_value(fgHexJ)));
 		else if (fgJ)
 			fgId = findSwatch(LEGACY_SWATCHES[clampInt((int) json_integer_value(fgJ), 0, 7)]);
+
+		json_t* bgTransparentJ = json_object_get(rootJ, "bgTransparent");
+		if (bgTransparentJ)
+			bgTransparent = json_boolean_value(bgTransparentJ);
 
 		json_t* orientJ = json_object_get(rootJ, "orientation");
 		if (orientJ)
@@ -1222,16 +1229,27 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			m = labelPreviewModule();
 		NVGcontext* vg = args.vg;
 
-		// Flat, borderless background.
-		nvgBeginPath(vg);
-		nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(vg, m ? m->bgColor() : swatchColor(SWATCH_BLACK));
-		nvgFill(vg);
+		// Flat, borderless background, unless it is transparent.
+		if (!m || !m->bgTransparent) {
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
+			nvgFillColor(vg, m ? m->bgColor() : swatchColor(SWATCH_BLACK));
+			nvgFill(vg);
+		}
 
 		if (m)
 			drawGripLogo(vg, m);
 
 		ModuleWidget::draw(args);
+	}
+
+	/** Rack draws a soft shadow under every module (layer -1). Under a
+	transparent panel it would darken the rack, so it is left out. */
+	void drawLayer(const DrawArgs& args, int layer) override {
+		SqueegeeLabel* m = getModule<SqueegeeLabel>();
+		if (layer == -1 && m && m->bgTransparent)
+			return;
+		ModuleWidget::drawLayer(args, layer);
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {
@@ -1254,17 +1272,20 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			menu->addChild(createMenuLabel(string::f("Drag the right edge for %d-%d HP", m->minWidthHP(), WIDTH_MAX)));
 		}));
 
-		// Background colour — the whole crayon box, in palette order
-		menu->addChild(createSubmenuItem("Background", swatchName(m->bgId), [=](ui::Menu* menu) {
+		// Background colour — the whole crayon box, in palette order. Picking a
+		// colour also switches transparency off.
+		menu->addChild(createSubmenuItem("Background", m->bgTransparent ? "Transparent" : swatchName(m->bgId), [=](ui::Menu* menu) {
 			for (int i = 0; i < NUM_SWATCHES; i++) {
 				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
-					[=]() { return m->bgId == i; },
-					[=]() { change("set Typo background", [=]() { m->bgId = i; }); }
+					[=]() { return !m->bgTransparent && m->bgId == i; },
+					[=]() { change("set Typo background", [=]() { m->bgId = i; m->bgTransparent = false; }); }
 				);
 				item->color = swatchColor(i);
 				menu->addChild(item);
 			}
 		}));
+		menu->addChild(createCheckMenuItem("Transparent background", "", [=]() { return m->bgTransparent; },
+			[=]() { change("switch Typo transparent background", [=]() { m->bgTransparent = !m->bgTransparent; }); }));
 
 		// Font size
 		std::vector<std::string> sizeLabels;
@@ -1329,10 +1350,10 @@ struct SqueegeeLabelWidget : ModuleWidget {
 		};
 		std::vector<CopyItem> copyItems = {
 			{"Make other Typo modules the same text colour", {modelSqueegeeLabel}, {"fgHex"}, noTypos},
-			{"Make other Typo modules the same background", {modelSqueegeeLabel}, {"bgHex"}, noTypos},
-			{"Make other Typo modules the same colours", {modelSqueegeeLabel}, {"bgHex", "fgHex"}, noTypos},
+			{"Make other Typo modules the same background", {modelSqueegeeLabel}, {"bgHex", "bgTransparent"}, noTypos},
+			{"Make other Typo modules the same colours", {modelSqueegeeLabel}, {"bgHex", "bgTransparent", "fgHex"}, noTypos},
 			{"Make other Typo & Blank modules the same background",
-				{modelSqueegeeLabel, modelSqueegeeBlank}, {"bgHex"}, noPanels},
+				{modelSqueegeeLabel, modelSqueegeeBlank}, {"bgHex", "bgTransparent"}, noPanels},
 		};
 		for (const CopyItem& c : copyItems) {
 			std::string label = c.label;
@@ -1358,6 +1379,7 @@ struct SqueegeeLabelWidget : ModuleWidget {
 				m->widthHP = WIDTH_MEGA;
 				m->bgId = findSwatch(0x531b93);
 				m->fgId = findSwatch(0xff2f92);
+				m->bgTransparent = false;
 				m->orientationId = SqueegeeLabel::ORIENT_VERTICAL;
 				m->fontSize = 64;
 				m->bold = true;

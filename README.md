@@ -21,7 +21,7 @@ Demo patch: `demo/Squeegee_Typo_Demo.vcv` (the layout in the screenshot above).
 |---|---|
 | Width | **Slim 1 HP**, **Mid 2 HP**, **Fat 4 HP**, **Mega 8 HP** (default), **Notes 16 HP**, **Duo 32 HP**, **Signpost 64 HP** |
 | Width by dragging | the **right edge** of the panel, 1 HP steps, 1–64 HP (vertical) / 8–64 HP (horizontal); the left edge stays put |
-| Background | the whole crayon palette, 48 colours in palette order (default **Eggplant**) |
+| Background | the whole crayon palette, 48 colours in palette order (default **Eggplant**), or **Transparent background** (a separate menu item; the text sits straight on the rack) |
 | Text colour | same palette (default **Strawberry**) |
 | Shipping defaults | **Mega 8 HP, 64 px, Bold**, vertical, baseline on the right, aligned to the bottom, text “Typo” |
 | Orientation | Vertical (default, reads bottom to top, aligned to the bottom) / Horizontal top / Horizontal mid / Horizontal bottom |
@@ -49,7 +49,7 @@ reopened patch shows exactly what you typed.
 5. **The right edge of the panel** (5 invisible px, 12 px from 5 HP up) changes the width: the size moves
    only while the mouse moves, holding still changes nothing, releasing ends the
    resize. The left edge stays put.
-6. **Right-click** opens the context menu: Width, Background, Text size, Text
+6. **Right-click** opens the context menu: Width, Background, Transparent background, Text size, Text
    colour, Typeface weight, Orientation, Rotate 180, Alignment; then **Make other
    Typo modules the same text colour / background / colours**, which copies this
    Typo's colours to every other Typo in the patch, and **Make other Typo & Blank
@@ -98,13 +98,18 @@ A blank panel to fill gaps in a patch. No ports, no text, no logo.
 
 | Property | Values |
 |---|---|
-| Background | the whole crayon palette, 48 colours (default **Eggplant**) |
+| Fill | **Solid** (default), **Diagonal from top left** or **Diagonal from top right**: two triangles split corner to corner, whatever the width |
+| Background | the whole crayon palette, 48 colours (default **Eggplant**); with a diagonal fill, the triangle above the diagonal |
+| Foreground | same palette (default **Strawberry**): the triangle below the diagonal |
+| Transparency | **Transparent background** and **Transparent foreground**, separate from the colours: that part of the panel shows the rack behind it. Picking a colour switches it off again |
 | Width | 1–100 HP, default 8 HP |
 | Resizing | drag either edge (12 px invisible zone, at most a quarter of a narrow panel), 1 HP steps |
-| Menu | `Background` (colours carry a colour dot); **Make other Blank modules the same background**; **Make other Blank & Typo modules the same background** |
+| Menu | Fill, Background, Foreground, Transparent background, Transparent foreground; **Make other Blank modules the same background**; **Make other Blank & Typo modules the same background** (colour and transparency) |
 | Dragging the module | anywhere else on the panel (no input gets in the way) |
 
-Width and colour are saved in the patch (`widthHP`, `bgHex`). The maximum is the
+Everything is saved in the patch (`widthHP`, `fill`, `bgHex`, `fgHex`, `bgTransparent`,
+`fgTransparent`). A panel that is partly transparent has no drop shadow, which would
+otherwise darken the rack behind it. The maximum is the
 `BLANK_MAX_HP` constant in `src/SqueegeeBlank.cpp`.
 
 ## Squeegee Backdrop
@@ -125,7 +130,7 @@ Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop
 
 | Property | Values |
 |---|---|
-| Background | the whole crayon palette, 48 colours (default **Eggplant**) |
+| Background | the whole crayon palette, 48 colours (default **Eggplant**), or **Transparent background**: the pattern goes straight onto Rack's own rack, and the panel shows the painted rack behind it |
 | Vector patterns | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Starfield** — seamless |
 | Raster patterns | **Brutalist**, **Houndstooth** (600:520), **Circles**, **Maze** — seamless tiles; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — single motifs on a half-step staggered lattice (like Polka dots). PNGs in `res/patterns/*.png`, tinted live with the pattern colour; `Spacing` is the pitch, `Size` the motif width in px (linear) |
 | Pattern colour | same palette (default **Strawberry**) |

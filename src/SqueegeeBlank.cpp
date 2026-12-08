@@ -4,7 +4,9 @@
 
 // Squeegee Blank — an empty panel for filling gaps in a patch.
 //
-//   * flat, borderless background from the shared crayon palette
+//   * flat, borderless background from the shared crayon palette, or split
+//     diagonally corner to corner into a background and a foreground triangle
+//   * either colour can be transparent, showing the rack behind the panel
 //   * no logo, no text, no ports: the whole panel drags the module
 //   * freely resizable by dragging the right edge, 1 HP .. BLANK_MAX_HP
 
@@ -24,6 +26,21 @@ struct SqueegeeBlank : Module {
 	/** Panel width in HP. */
 	int widthHP = BLANK_DEFAULT_HP;
 	int bgId = findSwatch(0x531b93);   // Eggplant
+	int fgId = findSwatch(0xff2f92);   // Strawberry
+	bool bgTransparent = false;
+	bool fgTransparent = false;
+
+	/** How the panel is filled. The diagonal runs corner to corner whatever the
+	width; the background is the triangle above it, the foreground the one below. */
+	enum Fill {
+		FILL_SOLID,
+		/** Diagonal from the top-left to the bottom-right corner. */
+		FILL_DIAGONAL_LEFT,
+		/** Diagonal from the top-right to the bottom-left corner. */
+		FILL_DIAGONAL_RIGHT,
+		NUM_FILLS
+	};
+	int fillId = FILL_SOLID;
 
 	SqueegeeBlank() {
 		config(0, 0, 0, 0);
@@ -37,10 +54,27 @@ struct SqueegeeBlank : Module {
 		return swatchColor(bgId);
 	}
 
+	NVGcolor fgColor() const {
+		return swatchColor(fgId);
+	}
+
+	bool split() const {
+		return fillId != FILL_SOLID;
+	}
+
+	/** True when some of the panel shows the rack through. */
+	bool seeThrough() const {
+		return bgTransparent || (split() && fgTransparent);
+	}
+
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "widthHP", json_integer(widthHP));
 		json_object_set_new(rootJ, "bgHex", json_string(hexString(bgId).c_str()));
+		json_object_set_new(rootJ, "fgHex", json_string(hexString(fgId).c_str()));
+		json_object_set_new(rootJ, "bgTransparent", json_boolean(bgTransparent));
+		json_object_set_new(rootJ, "fgTransparent", json_boolean(fgTransparent));
+		json_object_set_new(rootJ, "fill", json_integer(fillId));
 		return rootJ;
 	}
 
@@ -56,6 +90,19 @@ struct SqueegeeBlank : Module {
 			bgId = findSwatch(parseHex(json_string_value(bgHexJ)));
 		else if (bgJ)
 			bgId = findSwatch(LEGACY_SWATCHES[clampInt((int) json_integer_value(bgJ), 0, 7)]);
+
+		json_t* fgHexJ = json_object_get(rootJ, "fgHex");
+		if (json_is_string(fgHexJ))
+			fgId = findSwatch(parseHex(json_string_value(fgHexJ)));
+		json_t* bgTransparentJ = json_object_get(rootJ, "bgTransparent");
+		if (bgTransparentJ)
+			bgTransparent = json_boolean_value(bgTransparentJ);
+		json_t* fgTransparentJ = json_object_get(rootJ, "fgTransparent");
+		if (fgTransparentJ)
+			fgTransparent = json_boolean_value(fgTransparentJ);
+		json_t* fillJ = json_object_get(rootJ, "fill");
+		if (fillJ)
+			fillId = clampInt((int) json_integer_value(fillJ), 0, NUM_FILLS - 1);
 	}
 };
 
@@ -192,6 +239,26 @@ struct SqueegeeBlankWidget : ModuleWidget {
 		ModuleWidget::step();
 	}
 
+	/** Path of one half of a split panel: the background triangle above the
+	diagonal (`upper`) or the foreground triangle below it. The diagonal always
+	runs corner to corner, so its angle follows the panel width. */
+	void triangle(NVGcontext* vg, int fillId, bool upper) {
+		float w = box.size.x, h = box.size.y;
+		if (fillId == SqueegeeBlank::FILL_DIAGONAL_LEFT) {
+			// Diagonal from top-left to bottom-right.
+			nvgMoveTo(vg, 0.f, 0.f);
+			nvgLineTo(vg, w, h);
+			nvgLineTo(vg, upper ? w : 0.f, upper ? 0.f : h);
+		}
+		else {
+			// Diagonal from top-right to bottom-left.
+			nvgMoveTo(vg, w, 0.f);
+			nvgLineTo(vg, 0.f, h);
+			nvgLineTo(vg, upper ? 0.f : w, upper ? 0.f : h);
+		}
+		nvgClosePath(vg);
+	}
+
 	void draw(const DrawArgs& args) override {
 		SqueegeeBlank* m = getModule<SqueegeeBlank>();
 		if (!m) {
@@ -200,13 +267,42 @@ struct SqueegeeBlankWidget : ModuleWidget {
 			m = preview;
 		}
 		NVGcontext* vg = args.vg;
+		float w = box.size.x, h = box.size.y;
+		bool bg = !m->bgTransparent;
+		bool fg = m->split() && !m->fgTransparent;
 
-		nvgBeginPath(vg);
-		nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(vg, m->bgColor());
-		nvgFill(vg);
+		if (bg && (fg || !m->split())) {
+			// Whole panel in the background colour; an opaque foreground triangle
+			// then goes on top, so the two colours meet without a seam.
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, 0.f, w, h);
+			nvgFillColor(vg, m->bgColor());
+			nvgFill(vg);
+		}
+		else if (bg) {
+			// Transparent foreground: only the background triangle.
+			nvgBeginPath(vg);
+			triangle(vg, m->fillId, true);
+			nvgFillColor(vg, m->bgColor());
+			nvgFill(vg);
+		}
+		if (fg) {
+			nvgBeginPath(vg);
+			triangle(vg, m->fillId, false);
+			nvgFillColor(vg, m->fgColor());
+			nvgFill(vg);
+		}
 
 		ModuleWidget::draw(args);
+	}
+
+	/** Rack draws a soft shadow under every module (layer -1). Under a panel
+	that is partly see-through it would darken the rack, so it is left out. */
+	void drawLayer(const DrawArgs& args, int layer) override {
+		SqueegeeBlank* m = getModule<SqueegeeBlank>();
+		if (layer == -1 && m && m->seeThrough())
+			return;
+		ModuleWidget::drawLayer(args, layer);
 	}
 
 	void appendContextMenu(ui::Menu* menu) override {
@@ -216,17 +312,51 @@ struct SqueegeeBlankWidget : ModuleWidget {
 
 		menu->addChild(new ui::MenuSeparator);
 
-		// Background colour — the whole crayon box, in palette order
-		menu->addChild(createSubmenuItem("Background", swatchName(m->bgId), [=](ui::Menu* menu) {
-			for (int i = 0; i < NUM_SWATCHES; i++) {
-				ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
-					[=]() { return m->bgId == i; },
-					[=]() { undoable(m, "set Blank colour", [=]() { m->bgId = i; }); }
-				);
-				item->color = swatchColor(i);
-				menu->addChild(item);
-			}
-		}));
+		// Fill: one colour, or two triangles split corner to corner
+		menu->addChild(createIndexSubmenuItem(
+			"Fill",
+			{"Solid", "Diagonal from top left", "Diagonal from top right"},
+			[=]() { return (size_t) m->fillId; },
+			[=](size_t i) { undoable(m, "set Blank fill", [=]() { m->fillId = (int) i; }); }
+		));
+
+		// Colours — the whole crayon box, in palette order. Picking a colour also
+		// switches transparency off: a colour you cannot see is no use.
+		auto colourMenu = [=](const char* title, bool foreground) {
+			int id = foreground ? m->fgId : m->bgId;
+			bool transparent = foreground ? m->fgTransparent : m->bgTransparent;
+			ui::MenuItem* sub = createSubmenuItem(title, transparent ? "Transparent" : swatchName(id), [=](ui::Menu* menu) {
+				for (int i = 0; i < NUM_SWATCHES; i++) {
+					ui::ColorDotMenuItem* item = createCheckMenuItem<ui::ColorDotMenuItem>(swatchName(i), "",
+						[=]() {
+							return foreground ? (!m->fgTransparent && m->fgId == i)
+							                  : (!m->bgTransparent && m->bgId == i);
+						},
+						[=]() {
+							undoable(m, foreground ? "set Blank foreground" : "set Blank colour", [=]() {
+								if (foreground) { m->fgId = i; m->fgTransparent = false; }
+								else { m->bgId = i; m->bgTransparent = false; }
+							});
+						}
+					);
+					item->color = swatchColor(i);
+					menu->addChild(item);
+				}
+			});
+			return sub;
+		};
+		menu->addChild(colourMenu("Background", false));
+		ui::MenuItem* fgItem = colourMenu("Foreground", true);
+		fgItem->disabled = !m->split();
+		menu->addChild(fgItem);
+
+		// Transparency, kept apart from the colours
+		menu->addChild(createCheckMenuItem("Transparent background", "", [=]() { return m->bgTransparent; },
+			[=]() { undoable(m, "switch Blank transparent background", [=]() { m->bgTransparent = !m->bgTransparent; }); }));
+		ui::MenuItem* fgTransparentItem = createCheckMenuItem("Transparent foreground", "", [=]() { return m->fgTransparent; },
+			[=]() { undoable(m, "switch Blank transparent foreground", [=]() { m->fgTransparent = !m->fgTransparent; }); });
+		fgTransparentItem->disabled = !m->split();
+		menu->addChild(fgTransparentItem);
 
 		// This Blank's background onto the other Blanks (and Typos) in the patch
 		menu->addChild(new ui::MenuSeparator);
@@ -242,7 +372,7 @@ struct SqueegeeBlankWidget : ModuleWidget {
 			std::string label = c.label;
 			std::vector<Model*> models = c.models;
 			ui::MenuItem* item = createMenuItem(label, "", [=]() {
-				copySettingsToOthers(m, models, {"bgHex"}, undoName(label));
+				copySettingsToOthers(m, models, {"bgHex", "bgTransparent"}, undoName(label));
 			});
 			item->disabled = otherModules(m, models).empty();
 			menu->addChild(item);
