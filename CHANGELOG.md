@@ -1,6 +1,18 @@
 # Changelog
 
-## 2.3.0 — 2026-12-08
+## 2.3.1 — 2026-12-08
+
+**Slug back to Squeegee**
+- The plugin slug is `Squeegee` again, as in every version up to 2.2.0. The VCV
+  Library asks for one plugin per author, so future modules join this plugin
+  instead of a separate one. The plugin name stays Squeegee Design (a name can
+  change at any time; a slug cannot).
+- Patches saved with 2.2.0 or older work as they are. Patches saved with 2.3.0
+  (slug `squeegee-design`) are converted back by `tools/migrate-patch.sh`; remove
+  the `squeegee-design` plugin folder (see README, "If you installed 2.3.0")
+- Demo patches converted back
+
+## 2.3.0 — 2026-12-08 (superseded by 2.3.1)
 
 **Renamed**
 - Plugin slug `Squeegee` → `squeegee-design`, plugin name Squeegee Design. The brand

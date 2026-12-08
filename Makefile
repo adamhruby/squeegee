@@ -2,7 +2,7 @@
 #
 # Build:
 #   make            # compile the plugin library
-#   make dist       # package dist/squeegee-design-<version>-<os>-<cpu>.vcvplugin
+#   make dist       # package dist/Squeegee-<version>-<os>-<cpu>.vcvplugin
 #   make install    # copy the package into the Rack2 user folder
 
 # The Rack SDK next to this folder by default; override with make RACK_DIR=...

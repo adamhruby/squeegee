@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Move patches from the old plugin slug "Squeegee" to "squeegee-design".
+# Move patches saved with Squeegee 2.3.0 back to the plugin slug "Squeegee".
 #
-# Up to version 2.2.0 the plugin's slug was "Squeegee". From 2.3.0 it is
-# "squeegee-design", and Rack looks modules up by slug, so a patch saved with the
-# old one shows Typo, Blank and Backdrop as missing. This rewrites those modules
-# to the new slug and leaves everything else in the patch as it was.
+# Version 2.3.0 briefly used the slug "squeegee-design". Every other version,
+# before and after it, uses "Squeegee". Rack looks modules up by slug, so a patch
+# saved with 2.3.0 shows Typo, Blank and Backdrop as missing. This rewrites those
+# modules to "Squeegee" and leaves everything else in the patch as it was.
 #
 #   tools/migrate-patch.sh MyPatch.vcv [more.vcv ...]
 #
-# Each file is kept as <name>.vcv.bak next to the converted one. Close the patch in
+# Each converted file is kept as <name>.vcv.bak next to it. Close the patch in
 # Rack first, or Rack's autosave puts the old slug back.
 
 set -euo pipefail
 
-OLD="Squeegee"
-NEW="squeegee-design"
+OLD="squeegee-design"
+NEW="Squeegee"
 
 [ $# -gt 0 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
