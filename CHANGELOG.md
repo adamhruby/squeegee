@@ -6,9 +6,13 @@
 - New Fill menu: Solid, Diagonal from top left, Diagonal from top right. A diagonal
   fill splits the panel corner to corner into two triangles, whatever its width
 - New Foreground colour for the lower triangle
-- Transparent background and Transparent foreground: that part of the panel shows
-  the rack behind it
-- The copy items carry the background's transparency too
+- Transparent background or Transparent foreground: that triangle shows the rack
+  behind it. Only a diagonal fill can be transparent, and only one triangle at a
+  time
+- New menu items: make other Blank modules the same foreground, and make other
+  Blank & Typo modules the same foreground (Typo's text colour)
+- The copy items carry transparency too
+- Width up to 300 HP (was 100)
 
 **Typo**
 - Transparent background: the text sits straight on the rack
@@ -20,6 +24,9 @@
 - A panel that is partly transparent drops Rack's module shadow, which would
   darken the rack behind it
 - Picking a colour switches that part's transparency off
+- Flip colours swaps the two colours (Blank: background and foreground, with
+  transparency; Typo: background and text; Backdrop: background and pattern). Text
+  and patterns cannot be transparent, so a transparent background stays so
 
 ## 2.3.1 — 2026-12-08
 

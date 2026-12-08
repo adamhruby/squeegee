@@ -25,7 +25,7 @@
     {
       "slug": "Blank",
       "name": "Blank",
-      "description": "Blank panel in any crayon colour, freely resizable from 1 HP to 100 HP.",
+      "description": "Blank panel in any crayon colour, solid or split diagonally, freely resizable from 1 HP to 300 HP.",
       "tags": [
         "Blank",
         "Utility"

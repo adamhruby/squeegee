@@ -1714,6 +1714,18 @@ struct SqueegeeBackgroundWidget : ModuleWidget {
 			}
 		}));
 
+		// Background and pattern colour swap places (the knobs swap, CV stays on
+		// its jack). A pattern cannot be transparent, so a transparent background
+		// stays transparent.
+		menu->addChild(createMenuItem("Flip colours", "", [=]() {
+			change("flip Backdrop colours", [=]() {
+				float bg = m->params[BG_PARAM].getValue();
+				m->params[BG_PARAM].setValue(m->params[FG_PARAM].getValue());
+				m->params[FG_PARAM].setValue(bg);
+				m->sync();
+			});
+		}));
+
 		// Lattice spacing
 		std::vector<std::string> spacingLabels;
 		for (int i = 0; i < NUM_SPACINGS; i++)

@@ -17,7 +17,7 @@ namespace squeegee {
 /** Width presets/reach of the blank panel, in HP. */
 static const int BLANK_DEFAULT_HP = 8;
 static const int BLANK_MIN_HP = 1;
-static const int BLANK_MAX_HP = 100;
+static const int BLANK_MAX_HP = 300;
 
 
 /* ----------------------------------------------------------------- module */
@@ -62,6 +62,28 @@ struct SqueegeeBlank : Module {
 		return fillId != FILL_SOLID;
 	}
 
+	/** Transparency rules: a solid panel is never transparent, and a split one
+	has at most one transparent triangle. `keepForeground` says which one wins
+	when both are set. */
+	void enforceTransparency(bool keepForeground = false) {
+		if (!split()) {
+			bgTransparent = false;
+			fgTransparent = false;
+		}
+		else if (bgTransparent && fgTransparent) {
+			if (keepForeground)
+				bgTransparent = false;
+			else
+				fgTransparent = false;
+		}
+	}
+
+	/** Swaps the two colours, transparency included. */
+	void flipColours() {
+		std::swap(bgId, fgId);
+		std::swap(bgTransparent, fgTransparent);
+	}
+
 	/** True when some of the panel shows the rack through. */
 	bool seeThrough() const {
 		return bgTransparent || (split() && fgTransparent);
@@ -103,6 +125,7 @@ struct SqueegeeBlank : Module {
 		json_t* fillJ = json_object_get(rootJ, "fill");
 		if (fillJ)
 			fillId = clampInt((int) json_integer_value(fillJ), 0, NUM_FILLS - 1);
+		enforceTransparency();
 	}
 };
 
@@ -317,7 +340,7 @@ struct SqueegeeBlankWidget : ModuleWidget {
 			"Fill",
 			{"Solid", "Diagonal from top left", "Diagonal from top right"},
 			[=]() { return (size_t) m->fillId; },
-			[=](size_t i) { undoable(m, "set Blank fill", [=]() { m->fillId = (int) i; }); }
+			[=](size_t i) { undoable(m, "set Blank fill", [=]() { m->fillId = (int) i; m->enforceTransparency(); }); }
 		));
 
 		// Colours — the whole crayon box, in palette order. Picking a colour also
@@ -350,33 +373,66 @@ struct SqueegeeBlankWidget : ModuleWidget {
 		fgItem->disabled = !m->split();
 		menu->addChild(fgItem);
 
-		// Transparency, kept apart from the colours
-		menu->addChild(createCheckMenuItem("Transparent background", "", [=]() { return m->bgTransparent; },
-			[=]() { undoable(m, "switch Blank transparent background", [=]() { m->bgTransparent = !m->bgTransparent; }); }));
+		// Transparency, kept apart from the colours. Only a split panel can be
+		// transparent, and only one of its triangles at a time.
+		ui::MenuItem* bgTransparentItem = createCheckMenuItem("Transparent background", "", [=]() { return m->bgTransparent; },
+			[=]() { undoable(m, "switch Blank transparent background", [=]() {
+				m->bgTransparent = !m->bgTransparent;
+				m->enforceTransparency(false);
+			}); });
+		bgTransparentItem->disabled = !m->split();
+		menu->addChild(bgTransparentItem);
 		ui::MenuItem* fgTransparentItem = createCheckMenuItem("Transparent foreground", "", [=]() { return m->fgTransparent; },
-			[=]() { undoable(m, "switch Blank transparent foreground", [=]() { m->fgTransparent = !m->fgTransparent; }); });
+			[=]() { undoable(m, "switch Blank transparent foreground", [=]() {
+				m->fgTransparent = !m->fgTransparent;
+				m->enforceTransparency(true);
+			}); });
 		fgTransparentItem->disabled = !m->split();
 		menu->addChild(fgTransparentItem);
 
-		// This Blank's background onto the other Blanks (and Typos) in the patch
+		// This Blank's colours onto the other Blanks (and Typos) in the patch.
+		// A transparent triangle copied onto a Blank clears the other triangle's
+		// transparency there, so it never ends up with both.
 		menu->addChild(new ui::MenuSeparator);
+		auto onlyOne = [](const char* copied, const char* other) {
+			return [=](json_t* data) {
+				// Only Blanks have the rule; a Typo (no "fill") is left alone.
+				if (json_object_get(data, "fill") && json_is_true(json_object_get(data, copied)))
+					json_object_set_new(data, other, json_false());
+			};
+		};
 		struct CopyItem {
 			const char* label;
 			std::vector<Model*> models;
+			std::vector<const char*> keys;
+			std::function<void(json_t*)> adjust;
 		};
 		std::vector<CopyItem> copyItems = {
-			{"Make other Blank modules the same background", {modelSqueegeeBlank}},
-			{"Make other Blank & Typo modules the same background", {modelSqueegeeBlank, modelSqueegeeLabel}},
+			{"Make other Blank modules the same background", {modelSqueegeeBlank},
+				{"bgHex", "bgTransparent"}, onlyOne("bgTransparent", "fgTransparent")},
+			{"Make other Blank & Typo modules the same background", {modelSqueegeeBlank, modelSqueegeeLabel},
+				{"bgHex", "bgTransparent"}, onlyOne("bgTransparent", "fgTransparent")},
+			{"Make other Blank modules the same foreground", {modelSqueegeeBlank},
+				{"fgHex", "fgTransparent"}, onlyOne("fgTransparent", "bgTransparent")},
+			// Typo's foreground is its text colour, which cannot be transparent.
+			{"Make other Blank & Typo modules the same foreground", {modelSqueegeeBlank, modelSqueegeeLabel},
+				{"fgHex", "fgTransparent"}, onlyOne("fgTransparent", "bgTransparent")},
 		};
 		for (const CopyItem& c : copyItems) {
 			std::string label = c.label;
 			std::vector<Model*> models = c.models;
+			std::vector<const char*> keys = c.keys;
+			std::function<void(json_t*)> adjust = c.adjust;
 			ui::MenuItem* item = createMenuItem(label, "", [=]() {
-				copySettingsToOthers(m, models, {"bgHex", "bgTransparent"}, undoName(label));
+				copySettingsToOthers(m, models, keys, undoName(label), adjust);
 			});
 			item->disabled = otherModules(m, models).empty();
 			menu->addChild(item);
 		}
+
+		menu->addChild(createMenuItem("Flip colours", "", [=]() {
+			undoable(m, "flip Blank colours", [=]() { m->flipColours(); });
+		}));
 	}
 };
 

@@ -6,7 +6,7 @@
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
   (inspired by the NYSTHI Label / LabelSlim modules, with different visuals), lots of colours.
 * **Squeegee Blank** (`Blank`) — a truly blank panel in any palette colour, freely
-  resizable from 1 to 100 HP (either edge), no logo.
+  resizable from 1 to 300 HP (either edge), solid or split diagonally, no logo.
 * **Squeegee Backdrop** (`Backdrop`) — repaints the **whole rack background**:
   Crayon colours plus vector and raster patterns, full bleed or only the
   interior between the rails. Your own logo!
@@ -53,7 +53,8 @@ reopened patch shows exactly what you typed.
    colour, Typeface weight, Orientation, Rotate 180, Alignment; then **Make other
    Typo modules the same text colour / background / colours**, which copies this
    Typo's colours to every other Typo in the patch, and **Make other Typo & Blank
-   modules the same background**; then Clear text and Reset to defaults.
+   modules the same background**; **Flip colours** swaps background and text colour
+   (a transparent background stays transparent); then Clear text and Reset to defaults.
 7. **Undo** (Cmd/Ctrl+Z) reverts every change: menu settings, a resize (modules it
    pushed aside move back), the colours copied to other Typos, and each round of
    typing, from clicking into the panel until leaving it. The same holds for Blank
@@ -101,10 +102,11 @@ A blank panel to fill gaps in a patch. No ports, no text, no logo.
 | Fill | **Solid** (default), **Diagonal from top left** or **Diagonal from top right**: two triangles split corner to corner, whatever the width |
 | Background | the whole crayon palette, 48 colours (default **Eggplant**); with a diagonal fill, the triangle above the diagonal |
 | Foreground | same palette (default **Strawberry**): the triangle below the diagonal |
-| Transparency | **Transparent background** and **Transparent foreground**, separate from the colours: that part of the panel shows the rack behind it. Picking a colour switches it off again |
-| Width | 1–100 HP, default 8 HP |
+| Transparency | **Transparent background** or **Transparent foreground**, separate from the colours: that triangle shows the rack behind it. Only a diagonal fill can be transparent, and only one triangle at a time: switching one on switches the other off, and choosing Solid switches both off. Picking a colour switches it off again |
+| Flip colours | swaps background and foreground, transparency included |
+| Width | 1–300 HP, default 8 HP |
 | Resizing | drag either edge (12 px invisible zone, at most a quarter of a narrow panel), 1 HP steps |
-| Menu | Fill, Background, Foreground, Transparent background, Transparent foreground; **Make other Blank modules the same background**; **Make other Blank & Typo modules the same background** (colour and transparency) |
+| Menu | Fill, Background, Foreground, Transparent background, Transparent foreground; **Make other Blank modules the same background / foreground**, **Make other Blank & Typo modules the same background / foreground** (colour and transparency; a Typo's foreground is its text colour); **Flip colours** |
 | Dragging the module | anywhere else on the panel (no input gets in the way) |
 
 Everything is saved in the patch (`widthHP`, `fill`, `bgHex`, `fgHex`, `bgTransparent`,
@@ -134,6 +136,7 @@ Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop
 | Vector patterns | Solid / **Polka dots** / Stripes / Grid / **Hearts** / **Starfield** — seamless |
 | Raster patterns | **Brutalist**, **Houndstooth** (600:520), **Circles**, **Maze** — seamless tiles; **F-hole**, **Mushroom**, **Star**, **Tree**, **Umbrella**, **Cloud**, **Lightning**, **Globe**, **Recycle**, **Radioactive** — single motifs on a half-step staggered lattice (like Polka dots). PNGs in `res/patterns/*.png`, tinted live with the pattern colour; `Spacing` is the pitch, `Size` the motif width in px (linear) |
 | Pattern colour | same palette (default **Strawberry**) |
+| Flip colours | swaps background and pattern colour (the BG and FG knobs); a transparent background stays transparent |
 | Custom symbol | Right-click → bottom section: **Load symbol SVG...** — the file is parsed at runtime (nanosvg) and drawn as a staggered motif; colour, `Spacing` and `Size` apply; the path is saved in the patch and **Clear symbol** forgets it |
 | Spacing | 16 / 24 / 32 / 48 / 64 / 96 / 128 / 192 / 256 / 384 / 512 px |
 | Pattern size | 1 → 512 px (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512) — dot radius, glyph size, stroke width, or motif width in px, always linear |

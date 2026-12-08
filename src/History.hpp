@@ -114,9 +114,12 @@ inline std::vector<engine::Module*> otherModules(engine::Module* self, const std
 /** Copies the saved settings named `keys` (for example "bgHex") from `self` to
 every other module made from one of `models`, as one undo step. Going through
 the saved settings lets Typo and Blank share a background although they are
-different modules: both store it under the same key. */
+different modules: both store it under the same key. `adjust`, when given, may
+then edit each target's settings before they are loaded (for example to clear a
+setting that cannot be on together with a copied one). */
 inline void copySettingsToOthers(engine::Module* self, const std::vector<plugin::Model*>& models,
-		const std::vector<const char*>& keys, const std::string& name) {
+		const std::vector<const char*>& keys, const std::string& name,
+		std::function<void(json_t* data)> adjust = nullptr) {
 	json_t* selfJ = APP->engine->moduleToJson(self);
 	json_t* selfData = json_object_get(selfJ, "data");
 	history::ComplexAction* all = new history::ComplexAction;
@@ -132,6 +135,8 @@ inline void copySettingsToOthers(engine::Module* self, const std::vector<plugin:
 				if (v)
 					json_object_set(otherData, key, v);
 			}
+			if (adjust)
+				adjust(otherData);
 			APP->engine->moduleFromJson(other, otherJ);
 			if (history::Action* a = step.take())
 				all->push(a);

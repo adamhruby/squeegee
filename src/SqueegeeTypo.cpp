@@ -1197,8 +1197,14 @@ struct SqueegeeLabelWidget : ModuleWidget {
 	`models`, as one undo step. */
 	void copyToOthers(const std::vector<Model*>& models, const std::vector<const char*>& keys,
 			const std::string& name) {
-		if (SqueegeeLabel* m = getModule<SqueegeeLabel>())
-			copySettingsToOthers(m, models, keys, name);
+		if (!getModule<SqueegeeLabel>())
+			return;
+		// A Blank (it saves "fill") keeps at most one transparent triangle: a
+		// transparent background copied onto it clears its transparent foreground.
+		copySettingsToOthers(getModule<SqueegeeLabel>(), models, keys, name, [](json_t* data) {
+			if (json_object_get(data, "fill") && json_is_true(json_object_get(data, "bgTransparent")))
+				json_object_set_new(data, "fgTransparent", json_false());
+		});
 	}
 
 	/** Semi-transparent, single-colour Squeegee logo in the grip strip. */
@@ -1365,6 +1371,12 @@ struct SqueegeeLabelWidget : ModuleWidget {
 			item->disabled = c.disabled;
 			menu->addChild(item);
 		}
+
+		// Background and text colour swap places. Text cannot be transparent, so
+		// a transparent background stays transparent.
+		menu->addChild(createMenuItem("Flip colours", "", [=]() {
+			change("flip Typo colours", [=]() { std::swap(m->bgId, m->fgId); });
+		}));
 
 		menu->addChild(new ui::MenuSeparator);
 		menu->addChild(createMenuItem("Clear text", "", [=]() {
