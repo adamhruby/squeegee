@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0 — unreleased
+## 2.4.0 — 2026-12-16
 
 **DualSense** (new, four modules)
 - **DualSense** reads a Sony DualSense (PlayStation 5) or DualSense Edge over USB or Bluetooth on
