@@ -5,7 +5,7 @@ The module draws its logo from a flat float stream (see src/SqueegeeLogo.hpp)
 so the glyph can be tinted with any palette colour instead of being rasterised.
 
 Usage:
-    python3 tools/svg2nvg.py "/Users/adamhruby/Design/Squeegee/Logo/squeegee_S-01.svg" \
+    python3 tools/svg2nvg.py res/logo/squeegee_S-01.svg \
         src/SqueegeeLogo.hpp
 
 Command stream layout, one command per row:

@@ -15,7 +15,7 @@ PlayStation 5 controller into a mapping and CV source.
   reads a Sony DualSense over USB or Bluetooth, no MIDI bridge: any control mapped to any
   knob, CV for sticks, triggers and touchpad, a gate for every button, rumble, trigger
   resistance and lightbar back to the controller, and its motion as CV.
-  Manual: [docs/DualSense.md](docs/DualSense.md).
+  **[Full DualSense manual](docs/DualSense.md)**
 
 ## Squeegee Typo
 
@@ -191,10 +191,23 @@ simply shows the standard background.
 ![DualSense, Gates, Feedback and Gyro](docs/dualsense/overview.png)
 
 Four modules for the PlayStation 5 controller (DualSense and DualSense Edge), on macOS,
-Windows and Linux. **DualSense** reads the controller and maps its controls; **Gates**,
-**Feedback** and **Gyro** are expanders that sit in the same row. Everything is in the
-manual: [docs/DualSense.md](docs/DualSense.md). A demo patch built from VCV Fundamental
-modules is in [demo/Squeegee_DualSense-Demo.vcv](demo/Squeegee_DualSense-Demo.vcv).
+Windows and Linux, over USB or Bluetooth:
+
+| Module | Width | Job |
+|---|---|---|
+| **DualSense** | 30 HP | Reads the controller. CV for sticks, triggers and touchpad; maps any control to any parameter. |
+| **DualSense Gates** | 18 HP | A gate or trigger for every button and for one- and two-finger touch. |
+| **DualSense Feedback** | 18 HP | Trigger resistance, rumble, lightbar, player LEDs and Mute LED, all with CV. |
+| **DualSense Gyro** | 18 HP | Motion as CV: tilt, twist, shake, spin, movement, with a clutch. |
+
+The expanders sit in the same row as the DualSense module.
+
+**→ [Read the full DualSense manual](docs/DualSense.md)** for connecting, mapping, the
+touchpad, every expander and troubleshooting.
+
+Demo patch: [demo/Squeegee_DualSense-Demo.vcv](demo/Squeegee_DualSense-Demo.vcv), a small
+synth and drum kit played from the controller, built from VCV Fundamental and Squeegee
+modules.
 
 On Linux the controller needs a udev rule before Rack may open it; see
 [Connecting](docs/DualSense.md#1-connecting) in the manual.
