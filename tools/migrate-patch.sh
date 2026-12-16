@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Move patches saved with Squeegee 2.3.0 back to the plugin slug "Squeegee".
+# Move patches to the plugin slug "Squeegee".
 #
-# Version 2.3.0 briefly used the slug "squeegee-design". Every other version,
-# before and after it, uses "Squeegee". Rack looks modules up by slug, so a patch
-# saved with 2.3.0 shows Typo, Blank and Backdrop as missing. This rewrites those
-# modules to "Squeegee" and leaves everything else in the patch as it was.
+# Rack looks modules up by plugin slug, so two kinds of patches show modules as missing:
+#   - saved with Squeegee 2.3.0, which briefly used the slug "squeegee-design"
+#   - saved with the DualSense beta, a separate plugin with the slug "DualSense"
+# This rewrites those modules to "Squeegee" and leaves everything else in the patch
+# as it was.
 #
 #   tools/migrate-patch.sh MyPatch.vcv [more.vcv ...]
 #
@@ -13,21 +14,22 @@
 
 set -euo pipefail
 
-OLD="squeegee-design"
+OLD="squeegee-design,DualSense"  # comma-separated
 NEW="Squeegee"
 
-[ $# -gt 0 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[ $# -gt 0 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
 # Rewrites the "plugin" field of each module in a patch.json; prints the count.
 rewrite() {
   python3 -I - "$1" "$OLD" "$NEW" <<'PY'
 import json, sys
 path, old, new = sys.argv[1:4]
+old = old.split(",")
 with open(path, encoding="utf-8") as f:
     patch = json.load(f)
 n = 0
 for m in patch.get("modules", []):
-    if m.get("plugin") == old:
+    if m.get("plugin") in old:
         m["plugin"] = new
         n += 1
 if n:
@@ -69,6 +71,6 @@ for file in "$@"; do
   if [ "$n" -gt 0 ]; then
     echo "converted: $file ($n modules, original kept as $file.bak)"
   else
-    echo "unchanged: $file (no $OLD modules)"
+    echo "unchanged: $file (no ${OLD//,/ or } modules)"
   fi
 done
