@@ -1,7 +1,7 @@
 # Squeegee Design — VCV Rack 2
 
-**Squeegee Design** (slug `Squeegee`, brand **Squeegee**): **Typo**, **Blank** and
-**Backdrop** for the look of a patch, and four **DualSense** modules that turn a
+**Squeegee Design** (slug `Squeegee`, brand **Squeegee**): **Squeegee Typo**, **Squeegee Blank**
+and **Squeegee Backdrop** for the look of a patch, and four **Squeegee DualSense** modules that turn a
 PlayStation 5 controller into a mapping and CV source.
 
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
@@ -11,11 +11,12 @@ PlayStation 5 controller into a mapping and CV source.
 * **Squeegee Backdrop** (`Backdrop`) — repaints the **whole rack background**:
   Crayon colours plus vector and raster patterns, full bleed or only the
   interior between the rails. Your own logo!
-* **DualSense** (`DualSense`, `DualSenseGates`, `DualSenseFeedback`, `DualSenseGyro`) —
-  reads a Sony DualSense over USB or Bluetooth, no MIDI bridge: any control mapped to any
+* **Squeegee DualSense**, **Squeegee DualSense Gates**, **Squeegee DualSense Feedback** and
+  **Squeegee DualSense Gyro** (`DualSense`, `DualSenseGates`, `DualSenseFeedback`, `DualSenseGyro`) —
+  read a Sony DualSense over USB or Bluetooth, no MIDI bridge: any control mapped to any
   knob, CV for sticks, triggers and touchpad, a gate for every button, rumble, trigger
   resistance and lightbar back to the controller, and its motion as CV.
-  **[Full DualSense manual](docs/DualSense.md)**
+  **[Full Squeegee DualSense manual](docs/DualSense.md)**
 
 ## Squeegee Typo
 
@@ -186,23 +187,23 @@ module may stop working (worst case the background ends up above the modules). A
 patch using this module does not travel well to a machine without the plugin, which
 simply shows the standard background.
 
-## DualSense
+## Squeegee DualSense
 
-![DualSense, Gates, Feedback and Gyro](docs/dualsense/overview.png)
+![Squeegee DualSense, Gates, Feedback and Gyro](docs/dualsense/overview.png)
 
 Four modules for the PlayStation 5 controller (DualSense and DualSense Edge), on macOS,
 Windows and Linux, over USB or Bluetooth:
 
 | Module | Width | Job |
 |---|---|---|
-| **DualSense** | 30 HP | Reads the controller. CV for sticks, triggers and touchpad; maps any control to any parameter. |
-| **DualSense Gates** | 18 HP | A gate or trigger for every button and for one- and two-finger touch. |
-| **DualSense Feedback** | 18 HP | Trigger resistance, rumble, lightbar, player LEDs and Mute LED, all with CV. |
-| **DualSense Gyro** | 18 HP | Motion as CV: tilt, twist, shake, spin, movement, with a clutch. |
+| **Squeegee DualSense** | 30 HP | Reads the controller. CV for sticks, triggers and touchpad; maps any control to any parameter. |
+| **Squeegee DualSense Gates** | 18 HP | A gate or trigger for every button and for one- and two-finger touch. |
+| **Squeegee DualSense Feedback** | 18 HP | Trigger resistance, rumble, lightbar, player LEDs and Mute LED, all with CV. |
+| **Squeegee DualSense Gyro** | 18 HP | Motion as CV: tilt, twist, shake, spin, movement, with a clutch. |
 
-The expanders sit in the same row as the DualSense module.
+The expanders sit in the same row as the Squeegee DualSense module.
 
-**→ [Read the full DualSense manual](docs/DualSense.md)** for connecting, mapping, the
+**→ [Read the full Squeegee DualSense manual](docs/DualSense.md)** for connecting, mapping, the
 touchpad, every expander and troubleshooting.
 
 Demo patch: [demo/Squeegee_DualSense-Demo.vcv](demo/Squeegee_DualSense-Demo.vcv), a small
@@ -323,10 +324,10 @@ squeegee/
 │   ├── Logo.hpp                # shared logo drawing (nanoVG paths)
 │   ├── Swatches.hpp            # shared crayon palette (48 colours)
 │   ├── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
-│   ├── DualSense.cpp           # DualSense: controller → mapping, CV, touchpad mouse
-│   ├── DualSenseGates.cpp      # DualSense Gates expander
-│   ├── DualSenseFeedback.cpp   # DualSense Feedback expander (rumble, triggers, LEDs)
-│   ├── DualSenseGyro.cpp       # DualSense Gyro expander (motion, clutch)
+│   ├── DualSense.cpp           # Squeegee DualSense: controller → mapping, CV, touchpad mouse
+│   ├── DualSenseGates.cpp      # Squeegee DualSense Gates expander
+│   ├── DualSenseFeedback.cpp   # Squeegee DualSense Feedback expander (rumble, triggers, LEDs)
+│   ├── DualSenseGyro.cpp       # Squeegee DualSense Gyro expander (motion, clutch)
 │   ├── DualSenseFamily.hpp     # finding the DualSense row, Gates message
 │   ├── DsHid.hpp/.cpp          # HID: IOKit (macOS), SetupAPI (Windows), hidraw (Linux)
 │   ├── DsReport.hpp            # DualSense report parser (no Rack dependency)
@@ -406,6 +407,6 @@ The Squeegee logo (`res/logo/`) and the raster pattern tiles (`res/patterns/`) a
 original artwork made for this plugin, drawn by the author or generated with AI
 tools. They are distributed under the same MIT licence as the source.
 
-The DualSense panels and the controller silhouette (`res/DualSense*.svg`) are drawn by the
+The Squeegee DualSense panels and the controller silhouette (`res/DualSense*.svg`) are drawn by the
 author, MIT as well. DualSense and PlayStation are trademarks of Sony Interactive
 Entertainment; Squeegee is not made, approved or endorsed by Sony.
