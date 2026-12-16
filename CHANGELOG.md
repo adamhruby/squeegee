@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 — unreleased
+
+**DualSense** (new, four modules)
+- **DualSense** reads a Sony DualSense or DualSense Edge over USB or Bluetooth on
+  macOS, Windows and Linux, with no MIDI bridge. Map any stick, trigger, touchpad
+  axis or button to any parameter; CV outputs for all axes; the touchpad can
+  drive the mouse pointer
+- **DualSense Gates**: a gate or trigger for every button and for one- and
+  two-finger touch
+- **DualSense Feedback**: adaptive trigger effects, rumble, lightbar, player LEDs
+  and the Mute LED, all with CV
+- **DualSense Gyro**: tilt and twist with a clutch, shake trigger and energy,
+  angular velocity and acceleration
+- Manual in `docs/DualSense.md`, demo patch `demo/Squeegee_DualSense-Demo.vcv`
+- The modules were beta tested as a separate plugin with the slug `DualSense`.
+  `tools/migrate-patch.sh` moves beta patches to Squeegee; then remove the
+  `DualSense` plugin folder from Rack's plugins folder
 
 **Blank**
 - New Fill menu: Solid, Diagonal from top left, Diagonal from top right. A diagonal

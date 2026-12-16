@@ -1,7 +1,8 @@
 # Squeegee Design — VCV Rack 2
 
-**Squeegee Design** (slug `Squeegee`, brand **Squeegee**): three modules —
-**Typo**, **Blank** and **Backdrop**.
+**Squeegee Design** (slug `Squeegee`, brand **Squeegee**): **Typo**, **Blank** and
+**Backdrop** for the look of a patch, and four **DualSense** modules that turn a
+PlayStation 5 controller into a mapping and CV source.
 
 * **Squeegee Typo** (`Typo`) — a rewritable label: you type straight into the panel
   (inspired by the NYSTHI Label / LabelSlim modules, with different visuals), lots of colours.
@@ -10,6 +11,11 @@
 * **Squeegee Backdrop** (`Backdrop`) — repaints the **whole rack background**:
   Crayon colours plus vector and raster patterns, full bleed or only the
   interior between the rails. Your own logo!
+* **DualSense** (`DualSense`, `DualSenseGates`, `DualSenseFeedback`, `DualSenseGyro`) —
+  reads a Sony DualSense over USB or Bluetooth, no MIDI bridge: any control mapped to any
+  knob, CV for sticks, triggers and touchpad, a gate for every button, rumble, trigger
+  resistance and lightbar back to the controller, and its motion as CV.
+  Manual: [docs/DualSense.md](docs/DualSense.md).
 
 ## Squeegee Typo
 
@@ -127,7 +133,7 @@ Demo: [Backdrop basic](https://www.youtube.com/watch?v=gBCfYjZ-DEk) ·
 [![Squeegee Backdrop — demo](https://img.youtube.com/vi/gBCfYjZ-DEk/0.jpg)](https://www.youtube.com/watch?v=gBCfYjZ-DEk)
 [![Squeegee Backdrop — acid demo](https://img.youtube.com/vi/5MGq_TVO9_o/0.jpg)](https://www.youtube.com/watch?v=5MGq_TVO9_o)
 
-Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee-Backdrop-Demo.vcv`
+Demo patches: `demo/Squeegee_Typo_Demo.vcv` (labels) and `demo/Squeegee_Backdrop-Demo.vcv`
 (Backdrop driven by an LFO).
 
 | Property | Values |
@@ -179,6 +185,19 @@ tint. Size and spacing follow CV smoothly, not in whole pixels.
 module may stop working (worst case the background ends up above the modules). A
 patch using this module does not travel well to a machine without the plugin, which
 simply shows the standard background.
+
+## DualSense
+
+![DualSense, Gates, Feedback and Gyro](docs/dualsense/overview.png)
+
+Four modules for the PlayStation 5 controller (DualSense and DualSense Edge), on macOS,
+Windows and Linux. **DualSense** reads the controller and maps its controls; **Gates**,
+**Feedback** and **Gyro** are expanders that sit in the same row. Everything is in the
+manual: [docs/DualSense.md](docs/DualSense.md). A demo patch built from VCV Fundamental
+modules is in [demo/Squeegee_DualSense-Demo.vcv](demo/Squeegee_DualSense-Demo.vcv).
+
+On Linux the controller needs a udev rule before Rack may open it; see
+[Connecting](docs/DualSense.md#1-connecting) in the manual.
 
 ## Installation
 
@@ -290,12 +309,24 @@ squeegee/
 │   ├── SqueegeeBackdrop.cpp    # Backdrop: module + rack painter + patterns
 │   ├── Logo.hpp                # shared logo drawing (nanoVG paths)
 │   ├── Swatches.hpp            # shared crayon palette (48 colours)
-│   └── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
+│   ├── SqueegeeLogo.hpp        # logo as nanoVG commands (generated)
+│   ├── DualSense.cpp           # DualSense: controller → mapping, CV, touchpad mouse
+│   ├── DualSenseGates.cpp      # DualSense Gates expander
+│   ├── DualSenseFeedback.cpp   # DualSense Feedback expander (rumble, triggers, LEDs)
+│   ├── DualSenseGyro.cpp       # DualSense Gyro expander (motion, clutch)
+│   ├── DualSenseFamily.hpp     # finding the DualSense row, Gates message
+│   ├── DsHid.hpp/.cpp          # HID: IOKit (macOS), SetupAPI (Windows), hidraw (Linux)
+│   ├── DsReport.hpp            # DualSense report parser (no Rack dependency)
+│   ├── PanelKit.hpp            # DualSense panel drawing and colours
+│   └── Ranges.hpp              # CV voltage ranges and jack menus
+├── res/DualSense*.svg          # DualSense panels and controller silhouette
 ├── res/fonts/                  # bundled typeface, Regular + Bold + OFL licence
 ├── res/logo/                   # squeegee_S-01.svg (logo source)
 ├── res/patterns/               # raster pattern tiles (white on transparent)
 ├── tools/svg2nvg.py            # SVG → nanoVG path converter
-├── tools/migrate-patch.sh      # converts 2.3.0 patches back to the slug "Squeegee"
+├── tools/migrate-patch.sh      # moves 2.3.0 and DualSense beta patches to the slug "Squeegee"
+├── tools/dualsense/            # DualSense test programs (probe, dstest) and cross build
+├── docs/DualSense.md           # DualSense manual, pictures in docs/dualsense/
 └── demo/                       # demo patches
 ```
 
@@ -361,3 +392,7 @@ The plugin source is **MIT** — see `LICENSE.txt`.
 The Squeegee logo (`res/logo/`) and the raster pattern tiles (`res/patterns/`) are
 original artwork made for this plugin, drawn by the author or generated with AI
 tools. They are distributed under the same MIT licence as the source.
+
+The DualSense panels and the controller silhouette (`res/DualSense*.svg`) are drawn by the
+author, MIT as well. DualSense and PlayStation are trademarks of Sony Interactive
+Entertainment; Squeegee is not made, approved or endorsed by Sony.
