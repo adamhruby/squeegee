@@ -2,7 +2,7 @@
 
 Part of the [Squeegee](../README.md) plugin for VCV Rack 2.
 
-The DualSense is the PlayStation 5 controller. It has two sticks, two pressure-sensitive
+The Sony DualSense is the PlayStation 5 (PS5) controller. It has two sticks, two pressure-sensitive
 triggers that can also push back, seventeen buttons, a touchpad, a motion sensor, two rumble
 motors and a lightbar. Most of its life is spent steering small people through large
 explosions, which, given the hardware, is a little like using a cathedral organ to keep the
@@ -16,10 +16,10 @@ bridge or helper app, and turn all of it into CV. Any control can also be mapped
 
 | Module | Width | Job |
 |---|---|---|
-| **Squeegee DualSense** | 30 HP | Reads the controller. CV for sticks, triggers and touchpad. Maps controls to parameters. Can turn the touchpad into a mouse. |
-| **Squeegee DualSense Gates** | 18 HP | A gate or trigger for every button and for one- and two-finger touch. |
-| **Squeegee DualSense Feedback** | 18 HP | Sends things back: trigger resistance, rumble, lightbar, player LEDs, Mute LED. |
-| **Squeegee DualSense Gyro** | 18 HP | Motion as CV: tilt, twist, shake, spin, movement. With a clutch. |
+| **DualSense** | 30 HP | Reads the controller. CV for sticks, triggers and touchpad. Maps controls to parameters. Can turn the touchpad into a mouse. |
+| **DualSense Gates** | 18 HP | A gate or trigger for every button and for one- and two-finger touch. |
+| **DualSense Feedback** | 18 HP | Sends things back: trigger resistance, rumble, lightbar, player LEDs, Mute LED. |
+| **DualSense Gyro** | 18 HP | Motion as CV: tilt, twist, shake, spin, movement. With a clutch. |
 
 The first module works alone. The other three are expanders and sit next to it.
 
@@ -81,7 +81,7 @@ it finds the same one next time.
 | `short report: no touchpad` | A Bluetooth controller still sending its basic report. Reconnect it. |
 
 **Click the display** to pick a controller: every DualSense the computer knows about, marked
-USB or Bluetooth, plus **Automatic (first found)**. Two controllers, two Squeegee DualSense modules,
+USB or Bluetooth, plus **Automatic (first found)**. Two controllers, two DualSense modules,
 each following its own.
 
 ### Platform notes
@@ -114,7 +114,7 @@ read it at the same time.
 
 ## 2. Squeegee DualSense
 
-<p align="center"><img src="dualsense/dualsense.png" width="675" alt="The Squeegee DualSense module"></p>
+<p align="center"><img src="dualsense/dualsense.png" width="675" alt="The DualSense module"></p>
 <p align="center"><em>The panel is the controller. Each jack sits where its control is.</em></p>
 
 ### The panel
@@ -171,8 +171,8 @@ steps.
 
 ### The module menu
 
-<p align="center"><img src="dualsense/menu-module.png" width="300" alt="The Squeegee DualSense module menu"></p>
-<p align="center"><em>Rack's own items first. The module's own items start at the expanders.</em></p>
+<p align="center"><img src="dualsense/menu-module.png" width="300" alt="The DualSense module menu"></p>
+<p align="center"><em>Rack's own items first. The DualSense part starts at the expanders.</em></p>
 
 | Item | Does |
 |---|---|
@@ -216,7 +216,7 @@ parameter...** and **Unmap**.
 3. Click the target parameter.
 
 Pressing MAP again, or the same button again, cancels. While MAP waits, the lightbar flashes,
-if Squeegee DualSense Feedback is in the row.
+if Feedback is in the row.
 
 For the **Touch 1F** or **Touch 2F** gate: press MAP, **tap** the touchpad with one or two
 fingers and lift them. A finger that slides more than a fifth of the pad picks a touch axis
@@ -247,7 +247,7 @@ Triggers are absolute only.
 
 ## 4. The touchpad
 
-<p align="center"><img src="dualsense/dualsense-touchpad.png" width="320" alt="The touchpad on the Squeegee DualSense panel"></p>
+<p align="center"><img src="dualsense/dualsense-touchpad.png" width="320" alt="The touchpad on the DualSense panel"></p>
 
 The touchpad can be two things: a pair of XY controllers, or Rack's mouse. Right-click it on
 the panel → **Use touchpad as** to choose.
@@ -268,7 +268,7 @@ The rules, in the order the module applies them:
 4. After the fingers lift, all outputs stay where they were. The touchpad remembers.
 
 Up and right are positive. **CLICK** is the pad's physical click: a button like the others,
-mappable, momentary or toggle, with its own jack on Squeegee DualSense Gates.
+mappable, momentary or toggle, with its own jack on Gates.
 
 ### Cursor mode
 
@@ -309,11 +309,11 @@ release too, so no cable stays stuck to the pointer.
 
 ## 5. Squeegee DualSense Gates
 
-<p align="center"><img src="dualsense/gates.png" width="405" alt="The Squeegee DualSense Gates module"></p>
+<p align="center"><img src="dualsense/gates.png" width="405" alt="The DualSense Gates module"></p>
 <p align="center"><em>Laid out like the controller.</em></p>
 
-Squeegee DualSense Gates sits **directly next to** Squeegee DualSense, on either side.
-**Add Gates expander** in the Squeegee DualSense menu puts it there.
+Gates sits **directly next to** DualSense, on either side. **Add Gates expander** in the
+DualSense menu puts it there.
 
 19 outputs:
 
@@ -340,14 +340,14 @@ module default** resets them all.
 
 ## 6. Squeegee DualSense Feedback
 
-<p align="center"><img src="dualsense/feedback.png" width="405" alt="The Squeegee DualSense Feedback module"></p>
+<p align="center"><img src="dualsense/feedback.png" width="405" alt="The DualSense Feedback module"></p>
 <p align="center"><em>Triggers at the top, rumble in the middle, lights at the bottom. Attenuverters at 0.</em></p>
 
-Squeegee DualSense Feedback works in the other direction: it sends resistance, rumble and
-light to the controller the Squeegee DualSense module is following, over USB or Bluetooth.
+Feedback works in the other direction: it sends resistance, rumble and light to the
+controller the DualSense module is following, over USB or Bluetooth.
 
-It has to be **in the row**: next to Squeegee DualSense, or next to its Gates or Gyro
-expander. **Add Feedback expander** in the Squeegee DualSense menu does it. Placed anywhere else, its menu says *Not linked:
+It has to be **in the row**: next to DualSense, or next to its Gates or Gyro. **Add Feedback
+expander** in the DualSense menu does it. Placed anywhere else, its menu says *Not linked:
 place next to DualSense or its Gates*.
 
 ### CV and attenuverters
@@ -361,7 +361,7 @@ place next to DualSense or its Gates*.
 
 ### Adaptive triggers
 
-<p align="center"><img src="dualsense/feedback-triggers.png" width="540" alt="The trigger section of Squeegee DualSense Feedback"></p>
+<p align="center"><img src="dualsense/feedback-triggers.png" width="540" alt="The trigger section of Feedback"></p>
 
 L2 and R2 have identical controls:
 
@@ -376,7 +376,7 @@ Start, Force and Rate each have CV with an attenuverter.
 
 ### Rumble
 
-<p align="center"><img src="dualsense/feedback-rumble.png" width="540" alt="The rumble section of Squeegee DualSense Feedback"></p>
+<p align="center"><img src="dualsense/feedback-rumble.png" width="540" alt="The rumble section of Feedback"></p>
 
 * **Heavy** – the left motor. Deep and slow.
 * **Light** – the right motor. Fine and buzzy.
@@ -387,7 +387,7 @@ hands.
 
 ### Lightbar
 
-<p align="center"><img src="dualsense/feedback-lightbar.png" width="540" alt="The lightbar, LED and Mute section of Squeegee DualSense Feedback"></p>
+<p align="center"><img src="dualsense/feedback-lightbar.png" width="540" alt="The lightbar, LED and Mute section of Feedback"></p>
 
 * **R, G, B** – colour inputs, 0 to 10 V by default.
 * **LEVEL** – knob and CV for overall brightness.
@@ -411,7 +411,7 @@ lightbar Background colour** and **Lightbar flashes while MAP waits** (on by def
 
 The dots under the jacks copy the controller.
 
-### When Squeegee DualSense Feedback stops
+### When Feedback stops
 
 Remove the module or quit Rack and the rumble stops, the triggers relax and the LEDs go out.
 The lightbar keeps its last colour. The controller won't go without one.
@@ -420,10 +420,9 @@ The lightbar keeps its last colour. The controller won't go without one.
 
 ## 7. Squeegee DualSense Gyro
 
-<p align="center"><img src="dualsense/gyro.png" width="405" alt="The Squeegee DualSense Gyro module"></p>
+<p align="center"><img src="dualsense/gyro.png" width="405" alt="The DualSense Gyro module"></p>
 
-Squeegee DualSense Gyro turns the motion sensors into CV. Like Squeegee DualSense Feedback,
-it has to be in the row; **Add Gyro
+Gyro turns the motion sensors into CV. Like Feedback, it has to be in the row; **Add Gyro
 expander** puts it there. Motion is CV only: patch it, don't map it.
 
 Default range: **0 to 10 V, motion −5 to +5 V**, meaning ENERGY is 0 to 10 V and everything
@@ -432,7 +431,7 @@ jack.
 
 ### TILT and TWIST
 
-<p align="center"><img src="dualsense/gyro-tilt.png" width="540" alt="The TILT and CLUTCH section of Squeegee DualSense Gyro"></p>
+<p align="center"><img src="dualsense/gyro-tilt.png" width="540" alt="The TILT and CLUTCH section of Gyro"></p>
 
 | Output | Motion | Positive |
 |---|---|---|
@@ -472,7 +471,7 @@ it counts.
 
 ### SHAKE
 
-<p align="center"><img src="dualsense/gyro-shake.png" width="540" alt="The SHAKE section of Squeegee DualSense Gyro"></p>
+<p align="center"><img src="dualsense/gyro-shake.png" width="540" alt="The SHAKE section of Gyro"></p>
 
 | | |
 |---|---|
@@ -484,7 +483,7 @@ The screen shows the last two seconds of movement, with the SENS threshold as a 
 
 ### SPIN and MOVE
 
-<p align="center"><img src="dualsense/gyro-spin-move.png" width="540" alt="The SPIN and MOVE section of Squeegee DualSense Gyro"></p>
+<p align="center"><img src="dualsense/gyro-spin-move.png" width="540" alt="The SPIN and MOVE section of Gyro"></p>
 
 **SPIN** is rotation speed, full range **±360° per second**:
 
@@ -562,7 +561,7 @@ Over **USB** the DualSense is also an audio device, a fact it mentions to nobody
 | Outputs 3–4 | The **haptic actuators**. Audio sent here is felt rather than heard. |
 | Inputs 1–2 | The microphone |
 
-Use Rack's own **Audio** module for this, not the Squeegee DualSense module.
+Use Rack's own **Audio** module for this, not the DualSense module.
 
 **macOS shows two devices with the same name**: one with four outputs, one with two inputs.
 Rack remembers audio devices by name only, so on reopening a patch it picks the first
@@ -576,8 +575,8 @@ Rack remembers audio devices by name only, so on reopening a patch it picks the 
 
 With a name of its own, Rack should find it every time.
 
-**Haptic audio and rumble use the same motors.** While Squeegee DualSense Feedback drives the rumble, audio on
-outputs 3–4 may lose. For audio haptics, leave Squeegee DualSense Feedback out.
+**Haptic audio and rumble use the same motors.** While Feedback drives the rumble, audio on
+outputs 3–4 may lose. For audio haptics, leave Feedback out.
 
 ---
 
@@ -585,15 +584,15 @@ outputs 3–4 may lose. For audio haptics, leave Squeegee DualSense Feedback out
 
 1. **Expressive keyboard.** Map the right stick: Y to filter cutoff, X to resonance, both
    absolute. R2 into a VCA for swells. The left hand plays, the right hand comments.
-2. **Drum pad.** Squeegee DualSense Gates in Trigger mode, ✕ ○ □ △ into four drum voices. Send the kick's envelope
-   into Squeegee DualSense Feedback's **Heavy** rumble and every kick arrives in your palms as well.
+2. **Drum pad.** Gates in Trigger mode, ✕ ○ □ △ into four drum voices. Send the kick's envelope
+   into Feedback's **Heavy** rumble and every kick arrives in your palms as well.
 3. **Slow hand.** A stick in **Relative** mode, mapped to a mix level or reverb size. A light
    push drifts, a full push sweeps in two seconds, letting go leaves it where it is.
 4. **Trigger with an opinion.** LFO into L2's **Force** CV, attenuverter turned up. The
    resistance breathes with the music. Map the same trigger to a parameter and every note
    becomes a small negotiation.
 5. **Mood lamp.** Three slow LFOs into R, G and B. Turn LEVEL down late at night.
-6. **Conductor.** Squeegee DualSense Gyro **X** to a panner, **Y** to a filter, CLUTCH on **HOLD** with L1. Hold
+6. **Conductor.** Gyro **X** to a panner, **Y** to a filter, CLUTCH on **HOLD** with L1. Hold
    and sway, release to freeze. SHAKE **TRIG** into a crash cymbal for the ending.
 7. **Sofa session.** Touchpad in **Cursor mode while a button is held**, on Create. Hold Create
    to patch, release to play, and never sit up.
@@ -615,7 +614,7 @@ outputs 3–4 may lose. For audio haptics, leave Squeegee DualSense Feedback out
 5. **Cursor mode does nothing.**
    Rack must be the window in front and the controller connected. Check the touchpad menu says
    *Cursor mode*. In the button variant, hold the button.
-6. **A cable into Squeegee DualSense Feedback changes nothing.**
+6. **A cable into Feedback changes nothing.**
    Its attenuverter is at 0. Turn the small knob.
 7. **The lightbar has gone one pure colour.**
    One of R, G, B is patched, so the panel colour is off and the other two are 0. Patch all

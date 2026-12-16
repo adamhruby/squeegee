@@ -2,23 +2,23 @@
 
 ## 2.4.0 — unreleased
 
-**Squeegee DualSense** (new, four modules)
-- **Squeegee DualSense** reads a Sony DualSense or DualSense Edge over USB or Bluetooth on
+**DualSense** (new, four modules)
+- **DualSense** reads a Sony DualSense (PlayStation 5) or DualSense Edge over USB or Bluetooth on
   macOS, Windows and Linux, with no MIDI bridge. Map any stick, trigger, touchpad
   axis or button to any parameter; CV outputs for all axes; the touchpad can
   drive the mouse pointer
-- **Squeegee DualSense Gates**: a gate or trigger for every button and for one- and
+- **DualSense Gates**: a gate or trigger for every button and for one- and
   two-finger touch
-- **Squeegee DualSense Feedback**: adaptive trigger effects, rumble, lightbar, player LEDs
+- **DualSense Feedback**: adaptive trigger effects, rumble, lightbar, player LEDs
   and the Mute LED, all with CV
-- **Squeegee DualSense Gyro**: tilt and twist with a clutch, shake trigger and energy,
+- **DualSense Gyro**: tilt and twist with a clutch, shake trigger and energy,
   angular velocity and acceleration
 - Manual in `docs/DualSense.md`, demo patch `demo/Squeegee_DualSense-Demo.vcv`
 - The modules were beta tested as a separate plugin with the slug `DualSense`.
   `tools/migrate-patch.sh` moves beta patches to Squeegee; then remove the
   `DualSense` plugin folder from Rack's plugins folder
 
-**Squeegee Blank**
+**Blank**
 - New Fill menu: Solid, Diagonal from top left, Diagonal from top right. A diagonal
   fill splits the panel corner to corner into two triangles, whatever its width
 - New Foreground colour for the lower triangle
@@ -30,10 +30,10 @@
 - The copy items carry transparency too
 - Width up to 300 HP (was 100)
 
-**Squeegee Typo**
+**Typo**
 - Transparent background: the text sits straight on the rack
 
-**Squeegee Backdrop**
+**Backdrop**
 - Transparent background: the pattern goes straight onto Rack's own rack
 
 **All three**

@@ -11,7 +11,7 @@
   "manualUrl": "https://github.com/adamhruby/squeegee#readme",
   "sourceUrl": "https://github.com/adamhruby/squeegee",
   "changelogUrl": "https://github.com/adamhruby/squeegee/blob/main/CHANGELOG.md",
-  "description": "Typographic labels, blank panels, a patterned rack backdrop, and the Sony DualSense controller as a mapping and CV source",
+  "description": "Typographic labels, blank panels, a patterned rack backdrop, and the Sony DualSense controller for PlayStation 5 (PS5) as a mapping and CV source",
   "modules": [
     {
       "slug": "Typo",
@@ -45,7 +45,7 @@
     {
       "slug": "DualSense",
       "name": "DualSense",
-      "description": "Maps sticks, triggers, touchpad and every button of a DualSense controller to any parameter, with CV outputs for the axes.",
+      "description": "Maps sticks, triggers, touchpad and every button of a Sony DualSense (PS5) controller to any parameter, with CV outputs for the axes.",
       "tags": [
         "Controller",
         "Utility"
