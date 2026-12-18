@@ -8,7 +8,7 @@ dist/
 # Demo video renders are far too large for git (hundreds of MB).
 demo/*.mp4
 
-# Linux and Windows test builds (tools/dualsense/cross-build.sh)
+# Linux and Windows test builds (tools/gamepad/cross-build.sh)
 dist-cross/
 *.so
 *.dll

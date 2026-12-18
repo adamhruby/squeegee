@@ -3,9 +3,9 @@
 // from the Squeegee crayon palette, lettering in iA Writer Duo S whose colour follows the
 // background, and the controller silhouette drawn in the foreground colour.
 //
-// DualSense and DualSense Gates are borderless like the Squeegee panels, so two attached
+// Gamepad and Gamepad Gates are borderless like the Squeegee panels, so two attached
 // modules read as one panel. A colour picked on either one is applied to both while attached.
-#include "DualSenseFamily.hpp"
+#include "GamepadFamily.hpp"
 #include "Swatches.hpp"
 #include "Logo.hpp"
 
@@ -128,7 +128,7 @@ inline void drawTinted(NVGcontext* vg, window::Svg* svg, NVGcolor col) {
 }
 
 /** m and the modules joined to it on either side whose model is in `models` (a row of
-DualSense, Gates and Feedback panels). */
+Gamepad, Gates and Feedback panels). */
 inline std::vector<Module*> chain(Module* m, const std::vector<Model*>& models) {
 	std::vector<Module*> v;
 	if (!m)
@@ -175,7 +175,7 @@ inline void appendColourMenu(ui::Menu* menu, Module* m, std::vector<Model*> fami
 					[=]() { return (fg ? p->fgId : p->bgId) == i; },
 					[=]() {
 						std::vector<Module*> mods = chain(m, family);
-						setColour(mods, fg, i, fg ? "set DualSense foreground" : "set DualSense background");
+						setColour(mods, fg, i, fg ? "set Gamepad foreground" : "set Gamepad background");
 					});
 				item->color = swatchColor(i);
 				menu->addChild(item);
