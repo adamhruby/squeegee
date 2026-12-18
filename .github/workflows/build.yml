@@ -66,15 +66,13 @@ jobs:
           name: win-x64
           path: dist/*.vcvplugin
 
-  # Both Mac packages come from one machine: GitHub's Mac runners are scarce, and a job
-  # that gets none within 15 minutes is cancelled.
+  # Both Mac packages come from one Intel machine (clang builds for either CPU): GitHub is
+  # short of arm64 Macs, and a job that gets no machine within 15 minutes is cancelled.
   mac:
     name: mac-arm64 + mac-x64
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Install tools
-        run: brew install zstd jq
       - name: Get Rack SDKs
         run: |
           for cpu in arm64 x64; do
