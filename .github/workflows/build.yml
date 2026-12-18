@@ -1,4 +1,5 @@
-# Builds the plugin for every platform the VCV Library ships, on every push.
+# Builds the plugin for every platform the VCV Library ships, on every push to a branch.
+# Tags are skipped: a release tag points at a commit that was already built.
 #
 # This only checks that Squeegee compiles and packages everywhere; it publishes
 # nothing. The .vcvplugin files are kept as downloadable artifacts of the run
@@ -11,6 +12,7 @@ name: Build
 
 on:
   push:
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 
@@ -64,28 +66,36 @@ jobs:
           name: win-x64
           path: dist/*.vcvplugin
 
+  # Both Mac packages come from one machine: GitHub's Mac runners are scarce, and a job
+  # that gets none within 15 minutes is cancelled.
   mac:
-    name: mac-${{ matrix.cpu }}
+    name: mac-arm64 + mac-x64
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - cpu: arm64
-            target: arm64-apple-darwin
-          - cpu: x64
-            target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
         run: brew install zstd jq
-      - name: Get Rack SDK
+      - name: Get Rack SDKs
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/sdk.zip" "https://vcvrack.com/downloads/Rack-SDK-$RACK_SDK_VERSION-mac-${{ matrix.cpu }}.zip"
-          unzip -q "$RUNNER_TEMP/sdk.zip" -d "$RUNNER_TEMP"
-      - name: Build
-        run: make -j"$(sysctl -n hw.ncpu)" dist RACK_DIR="$RUNNER_TEMP/Rack-SDK" CROSS_COMPILE=${{ matrix.target }}
+          for cpu in arm64 x64; do
+            curl -fsSL -o "$RUNNER_TEMP/sdk.zip" "https://vcvrack.com/downloads/Rack-SDK-$RACK_SDK_VERSION-mac-$cpu.zip"
+            unzip -q "$RUNNER_TEMP/sdk.zip" -d "$RUNNER_TEMP/sdk-$cpu"
+          done
+      - name: Build arm64
+        run: |
+          make -j"$(sysctl -n hw.ncpu)" dist RACK_DIR="$RUNNER_TEMP/sdk-arm64/Rack-SDK" CROSS_COMPILE=arm64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/packages"
+          mv dist/*-mac-arm64.vcvplugin "$RUNNER_TEMP/packages/"
+      - name: Build x64
+        run: |
+          make clean RACK_DIR="$RUNNER_TEMP/sdk-x64/Rack-SDK"
+          make -j"$(sysctl -n hw.ncpu)" dist RACK_DIR="$RUNNER_TEMP/sdk-x64/Rack-SDK" CROSS_COMPILE=x86_64-apple-darwin
+          mv dist/*-mac-x64.vcvplugin "$RUNNER_TEMP/packages/"
       - uses: actions/upload-artifact@v4
         with:
-          name: mac-${{ matrix.cpu }}
-          path: dist/*.vcvplugin
+          name: mac-arm64
+          path: ${{ runner.temp }}/packages/*-mac-arm64.vcvplugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-x64
+          path: ${{ runner.temp }}/packages/*-mac-x64.vcvplugin
