@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.0 — 2026-12-16
+## 2.4.0 — 2026-12-18
 
 **Gamepad** (new, four modules)
 - **Gamepad** reads a game controller (supported models in the manual) over USB or Bluetooth on
